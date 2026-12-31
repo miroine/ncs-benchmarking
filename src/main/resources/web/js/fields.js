@@ -121,7 +121,7 @@ const ncsSections = {
       table("Status by purpose", cross), table("Wells", [...w].sort((a, b) => (b.wlbCompletionYear || 0) - (a.wlbCompletionYear || 0)), { limit: 40, columns: ["wlbWellboreName", "wlbPurpose", "wlbStatus", "wlbContent", "wlbCompletionYear", "wlbTotalDepth", "wlbFinalVerticalDepth", "wlbSubSea", "wlbMultilateral", "wlbProductionFacility"] }), el("h2", {}, "Formation tops"), tops];
   },
 
-  reserves: (d) => [el("div", { class: "grid" }, d.gauges.map(volumeBar)), lines({ title: "How the recoverable estimate has changed", subtitle: "SODIR annual resource accounts", x: { key: "year" }, y: { label: "Million Sm³ o.e. (gas in billion Sm³)" }, data: d.revisions, series: [["oe", "Oil equivalent", INK], ["oil", "Oil", SERIES[0]], ["gas", "Gas", SERIES[1]]].map(([k, name, color]) => ({ name, color, points: d.revisions.map((r) => [r.year, r[k]]) })) })],
+  reserves: (d) => [moved(d.revisions), el("div", { class: "grid" }, d.gauges.map(volumeBar)), lines({ title: "How the recoverable estimate has changed", subtitle: "SODIR annual resource accounts", x: { key: "year" }, y: { label: "Million Sm³ o.e. (gas in billion Sm³)" }, data: d.revisions, series: [["oe", "Oil equivalent", INK], ["oil", "Oil", SERIES[0]], ["gas", "Gas", SERIES[1]]].map(([k, name, color]) => ({ name, color, points: d.revisions.map((r) => [r.year, r[k]]) })) })],
 
   investments: (d) => [bars({ title: "Annual investment", subtitle: "Nominal million NOK. Not operating cost.", rows: d.investments, keys: [{ key: "nominal_mnok", name: "Investment", color: SERIES[0] }] }), table("Investment", d.investments), el("button", { type: "button", class: "act off", onclick: () => { if (state.bm) state.bm.tab = "cost"; go({ space: "benchmark" }); } }, "Compare cost with peers")],
 
@@ -132,6 +132,14 @@ const ncsSections = {
 };
 const NAMES = { start_year: "Production start", recoverable_oe: "Recoverable volume", inplace_oe: "Volume in place", rf_oil: "Oil recovery factor", rf_gas: "Gas recovery factor", producers_drilled: "Producers", injectors_drilled: "Injectors", drainage_strategy: "Drainage strategy", formations: "Formations", groups: "Groups", ages: "Age", depth_mid_m: "Reservoir depth", water_depth_min_m: "Water depth",
   concept: "Concept", discovery_year: "Discovery year", pdo_year: "Plan approval year", producers_text: "Producers in text", pressure_bar: "Pressure", temperature_c: "Temperature" };
+
+/** One sentence on how far the estimate has moved, with a way to compare it. */
+function moved(list) {
+  const rows = list.filter((r) => r.oe > 0), [a, z] = [rows[0], rows.at(-1)];
+  if (rows.length < 2) return null;
+  const change = z.oe / a.oe - 1;
+  return el("p", { class: "lead" }, `The recoverable estimate has ${Math.abs(change) < .005 ? "not changed" : `${change > 0 ? "grown" : "fallen"} by ${pct(Math.abs(change))}`} since ${a.year}. `, el("button", { type: "button", class: "plain", onclick: () => { state.wantTab = "history"; go({ space: "benchmark" }); } }, "Compare with other fields"));
+}
 
 const ukSections = {
   overview: (d) => [el("p", { class: "lead" }, "UK field. Gas is gas sent to pipeline, and NGL is not reported separately."), products(d.totals), annualBars(d), el("section", { class: "panel" }, facts([["Hydrocarbon phase", d.identity.fldHcType], ["Status", d.identity.fldCurrentActivitySatus], ["Operator", d.identity.cmpLongName], ["Discovery well", d.identity.DISC_WELL], ["Depth in the source, m", [d.identity.DEPTH_M ?? "—", el("small", {}, " NSTA does not say this is reservoir depth")]]])),

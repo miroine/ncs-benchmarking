@@ -10,7 +10,9 @@ export const plain = (v) => String(Math.round(v * 100) / 100);
 export const billion = (v) => (isNumber(v) ? fmt(v / 1000, 1) : "—");
 /** Breakeven is always the oil price in USD per bbl, with the gas price moved by the same share. */
 export const breakevenText = (h) => (isNumber(h.breakeven) ? `${fmt(h.breakeven_oil)} USD per bbl` : null);
-export const rangeText = (h, d) => (isNumber(h.breakeven_low) && isNumber(h.breakeven_high) ? `${fmt(h.breakeven_low * d.oil)} to ${fmt(h.breakeven_high * d.oil)} USD per bbl` : "");
+export const rangeText = (h, d) => (!isNumber(h.breakeven_low) ? "" : isNumber(h.breakeven_high) ? `${fmt(h.breakeven_low * d.oil)} to ${fmt(h.breakeven_high * d.oil)} USD per bbl` : `${fmt(h.breakeven_low * d.oil)} USD per bbl and up`);
+/** Two hundredths are more than the method can carry, so the chance is given to the nearest 5%. */
+export const chanceText = (v) => (!isNumber(v) ? "—" : v < .025 ? "under 5%" : v > .975 ? "over 95%" : `about ${fmt(5 * Math.round(20 * v))}%`);
 export const priceText = (d) => `${plain(d.oil)} USD per bbl and ${plain(d.gas)} NOK per Sm³`;
 
 /** One panel per page visit. It stays in place while results reload, so the field being edited keeps its focus. */
@@ -60,6 +62,28 @@ export function costs(hosts, name) {
   });
 }
 
+/** Low to high breakeven for each host, against the assumed price. */
+export function ranges(hosts, name, deck) {
+  const rows = hosts.filter((h) => isNumber(h.breakeven_low)).slice(0, 8), low = "Low to high", tick = "Middle of the range";
+  return figure({
+    title: "Breakeven range by host", subtitle: "USD per bbl. Volume and investment vary; eight in ten cases fall inside the bar.", height: 56 + rows.length * 34, data: rows.map((h) => ({ host: name(h), low: h.breakeven_low * deck.oil, middle: h.breakeven_mid * deck.oil, high: isNumber(h.breakeven_high) ? h.breakeven_high * deck.oil : null, chance_it_pays: h.chance })), empty: rows.length ? null : "No range without a volume.",
+    legend: [{ name: low, color: SERIES[0], shape: "block" }, { name: tick, color: INK, shape: "block" }],
+    draw(svg, w, h, view) {
+      const left = Math.min(150, w * .32), most = Math.min(4 * deck.oil, d3.max(rows, (r) => (r.breakeven_high ?? 10) * deck.oil)), x = d3.scaleLinear([0, Math.max(most, deck.oil * 1.2)], [left, w - 92]), at = (v) => x(Math.min(v * deck.oil, x.domain()[1]));
+      svg.append("line").attr("x1", x(deck.oil)).attr("x2", x(deck.oil)).attr("y1", 18).attr("y2", h - 4).style("stroke", INK).attr("stroke-dasharray", "3 4").attr("opacity", .7);
+      svg.append("text").attr("class", "label").attr("x", x(deck.oil)).attr("y", 12).attr("text-anchor", "middle").text(`Assumed ${plain(deck.oil)}`);
+      rows.forEach((r, i) => {
+        const y = 26 + i * 34, end = r.breakeven_high ?? 10;
+        svg.append("text").attr("class", "label").attr("x", left - 8).attr("y", y + 14).attr("text-anchor", "end").text(name(r));
+        const tip = (e) => showTip(e, [name(r), `Low ${fmt(r.breakeven_low * deck.oil)}, high ${isNumber(r.breakeven_high) ? fmt(r.breakeven_high * deck.oil) : "above ten times the price"} USD per bbl`, `Chance it pays: ${chanceText(r.chance)}`]);
+        if (!view.hidden(low)) svg.append("rect").attr("x", at(r.breakeven_low)).attr("width", Math.max(2, at(end) - at(r.breakeven_low))).attr("y", y).attr("height", 20).attr("rx", 3).style("fill", SERIES[0]).attr("opacity", .75).on("pointermove", tip).on("pointerleave", hideTip);
+        if (!view.hidden(tick) && isNumber(r.breakeven_mid) && r.breakeven_mid * deck.oil <= x.domain()[1]) svg.append("rect").attr("x", at(r.breakeven_mid) - 1.5).attr("width", 3).attr("y", y - 3).attr("height", 26).style("fill", INK).attr("pointer-events", "none");
+        svg.append("text").attr("class", "label").attr("x", at(end) + 6).attr("y", y + 14).text(isNumber(r.breakeven_high) ? `${fmt(r.breakeven_low * deck.oil)} to ${fmt(r.breakeven_high * deck.oil)}` : "Open end");
+      });
+    },
+  });
+}
+
 /** Which assumption moves the value most on one host. */
 export function swings(h, name) {
   const rows = h?.swings ?? [];
@@ -95,5 +119,7 @@ export const valueNotes = [
   "Cost is wells, one template for every four wells, changes on the host, and distance times a rate per km. Water depth, high pressure, heated pipe and a compressor on the host are not in it.",
   "Production builds up in one year, holds a plateau and then declines. The host's room can hold it back. Room starts as the gap to the host's best year and grows as the host declines, at the rate its remaining reserves imply. That overstates room on hosts still on plateau for long, such as Troll.",
   "Tax is 22% company tax with six-year depreciation and 71.8% special tax with investment deducted at once, worked out in nominal money. Emissions cost follows the government's announced path for CO₂ tax and allowances together: 1,900 NOK per tonne in 2027, 2,400 in 2030 and 3,400 from 2035.",
-  "Breakeven is the oil price in USD per bbl that makes after-tax value zero. The gas price moves with it by the same share: at the defaults, 35 USD per bbl goes with 1.50 NOK per Sm³. So a gas discovery and an oil discovery can be compared on one scale. The matching gas price is in the hosts table. The range is for investment 20% lower and 40% higher.",
-  "This is one simple case per host. It ignores financing, exploration risk, sunk cost, shared development with neighbours and tariffs agreed with the host."];
+  "Breakeven is the oil price in USD per bbl that makes after-tax value zero. The gas price moves with it by the same share: at the defaults, 35 USD per bbl goes with 1.50 NOK per Sm³. So a gas discovery and an oil discovery can be compared on one scale. The matching gas price is in the hosts table.",
+  "The range comes from 500 cases in which volume and investment vary on their own, between the low and high values under Assumptions; each end is passed one time in ten. The chance it pays also lets prices vary and counts cases with a positive value. It is a chance under these assumptions, not a forecast. The single breakeven uses the middle values, so it can lie a little below the middle of the range.",
+  "A joint project has each discovery's own wells and templates, the shortest line network to the host, one set of host changes and one fixed operating cost, and everything starts in the same year. A neighbour is added when it adds more than it is worth by itself on its own best host, or more than nothing if it does not pay alone. Partners in different licences would have to agree on how to share it.",
+  "It ignores financing, exploration risk, sunk cost and tariffs agreed with the host."];

@@ -5,11 +5,11 @@ import { figure, SERIES, FOCUS, INK, SOFT } from "./charts.js";
 const d3 = window.d3;
 const inland = (p) => isNumber(p?.lon) && isNumber(p?.lat);
 
-export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [], radius = 60, ties = 0, height = 480, onpick, ...rest }) {
+export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [], radius = 60, ties = 0, legs = [], height = 480, onpick, ...rest }) {
   const data = [...hosts.map((h) => ({ kind: "platform", name: h.facility, field: h.field, km: h.km, lon: h.lon, lat: h.lat })), ...nearby.map((d) => ({ kind: "discovery", name: d.name, km: d.km, lon: d.lon, lat: d.lat }))];
   return figure({
     ...rest, height, data: [{ kind: "target", name, lon: target.lon, lat: target.lat }, ...data],
-    legend: [{ name, color: FOCUS, shape: "block" }, { name: "Processing platform", color: SERIES[1], shape: "block" }, outlines.length > 1 ? { name: "Field", color: SERIES[0], shape: "block" } : null, nearby.length ? { name: "Open discovery", color: SERIES[3], shape: "block" } : null].filter(Boolean),
+    legend: [{ name, color: FOCUS, shape: "block" }, { name: "Processing platform", color: SERIES[1], shape: "block" }, outlines.length > 1 ? { name: "Field", color: SERIES[0], shape: "block" } : null, nearby.length ? { name: "Open discovery", color: SERIES[3], shape: "block" } : null, legs.length ? { name: "Shared line", color: INK } : null].filter(Boolean),
     draw(svg, w, h, view) {
       const dlat = radius / 111.2, dlon = dlat / Math.cos(target.lat * Math.PI / 180), box = [[target.lon - dlon, target.lat - dlat], [target.lon + dlon, target.lat + dlat]];
       const project = d3.geoMercator().fitExtent([[14, 14], [w - 14, h - 14]], { type: "MultiPoint", coordinates: box }), at = (p) => project([p.lon, p.lat]), line = d3.line();
@@ -39,6 +39,7 @@ export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [],
       shape(target, "var(--focus)", .35, 2);
       const platforms = view.hidden("Processing platform") ? [] : hosts.filter(inland);
       platforms.slice(0, ties).forEach((p) => { const q = at(p); g.append("line").attr("x1", c[0]).attr("y1", c[1]).attr("x2", q[0]).attr("y2", q[1]).style("stroke", "var(--focus)").attr("stroke-width", 1.4).attr("stroke-dasharray", "5 4").attr("opacity", .8); });
+      if (!view.hidden("Shared line")) legs.forEach((l) => g.append("path").attr("d", line([project(l.from), project(l.to)])).attr("fill", "none").style("stroke", INK).attr("stroke-width", 2.4));
       if (!target.rings) g.append("circle").attr("cx", c[0]).attr("cy", c[1]).attr("r", 6).style("fill", "var(--focus)");
       label(c[0], c[1] - 9, name, { color: FOCUS, weight: 600, force: true });
       for (const p of platforms) {

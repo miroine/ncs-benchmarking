@@ -2,6 +2,7 @@ import { state, el, api, fmt, pct, smart, fieldLabel, focusKey, into, note, warn
 import { categories, lines, gaps, spread, scatter, ranking, strips, aurora, SERIES, FOCUS, INK, OTHER, SOFT } from "./charts.js";
 import { deck } from "./value.js";
 import { restore, minePanel, measures } from "./mine.js";
+import { realityCheck, history, today } from "./check.js";
 import { short } from "./shelfmap.js";
 import { go } from "./app.js";
 
@@ -9,7 +10,7 @@ const COLOURS = { hc_type: "Hydrocarbon phase", drainage_strategy: "Drainage str
   main_concept: "Development concept", development_type: "Development type", hpht_label: "Pressure regime" };
 const BASES = { absolute: "Annual volume", per_well: "Per producing well", pct_recoverable: "% of recoverable", pct_inplace: "% of in place" };
 const PRODUCTS = { oe: "Oil equivalent", oil: "Oil", gas: "Gas" };
-const TABS = [["profiles", "Production profiles"], ["size", "Size and discovery year"], ["position", "Position"], ["intensity", "Reserve intensity"], ["recovery", "Recovery factor"], ["wells", "Wells"], ["ratios", "GOR and water cut"], ["curve", "Type curve"], ["pt", "Pressure and temperature"], ["cost", "Investment cost"], ["table", "Peer table"]];
+const TABS = [["profiles", "Production profiles"], ["size", "Size and discovery year"], ["position", "Position"], ["check", "Reality check"], ["history", "Estimate history"], ["intensity", "Reserve intensity"], ["recovery", "Recovery factor"], ["wells", "Wells"], ["ratios", "GOR and water cut"], ["curve", "Type curve"], ["pt", "Pressure and temperature"], ["cost", "Investment cost"], ["table", "Peer table"]];
 export const START = () => ({ tab: "profiles", countries: ["NCS", "UKCS"], product: "oe", basis: "absolute", threshold: .05, x: "years_on", colour: "hc_type", filters: { min_years: 3, include_missing: true }, each: true, log: false, rf: "oil", active: false, ratio: "water_cut", extra: ["mine"], picked: [], at: null, creaming: "oe",
   own: { recoverable: 50, inplace: null, start: null, statistic: "p50", rescale: true }, cost: { currency: "NOK", fx: 10, inflation: false, metric: "per_recoverable_boe", history: "investment_million" } });
 
@@ -17,11 +18,12 @@ const request = (b) => ({ countries: b.countries, product: b.product, basis: b.b
 
 export function benchmarkView(main) {
   const b = (state.bm ||= START());
+  if (state.wantTab) { b.tab = state.wantTab; state.wantTab = null; }
   restore();
   const body = el("div"), hero = el("div"), settings = el("div"), filters = el("div"), result = el("div");
   main.replaceChildren(hero, el("h1", {}, "How does ", fieldLabel(state.field), " compare?"), el("p", { class: "lead", id: "insight" }), settings, filters, body);
   body.append(tabs(TABS, b.tab, (t) => { b.tab = t; show(); }), result);
-  let data = null, drawn = "", found = null, foundFor = "";
+  let data = null, drawn = "", spent = null, found = null, foundFor = "";
 
   const load = (keep = true) => into(result, async () => {
     if (!b.countries.length) throw new Error("Choose at least one country to compare.");
@@ -107,10 +109,10 @@ export function benchmarkView(main) {
     const empty = peers.length ? null : "No fields match these filters. Remove a filter to widen the peer group.";
 
     const views = {
-      profiles: () => [lines({ title: `${BASES[b.basis]}, ${what}`, subtitle: b.x === "years_on" ? "Shaded band: P10 to P90 across fields in the same production year. Drag across to zoom, select a line to focus that field." : "Drag across to zoom, select a line to focus that field.", empty, height: 480, onpick: pick, unify: false,
+      profiles: () => [lines({ title: `${BASES[b.basis]}, ${what}`, subtitle: b.x === "years_on" ? "Shaded band: P90 to P10 across fields in the same production year. Drag across to zoom, select a line to focus that field." : "Drag across to zoom, select a line to focus that field.", empty, height: 480, onpick: pick, unify: false,
         series: [...perField([...(b.each ? data.profiles : data.profiles.filter((p) => p.fldName === key)), ...extraProfiles], "value", b.each), ...(b.x === "years_on" ? envLines(envPoints) : [])],
         legend: [...focusLegend, ...extraLegend(true), ...(b.each ? cat.legend() : []), ...(b.x === "years_on" ? [{ name: "Median (P50)", color: INK, shape: "dash" }, { name: "Mean", color: OTHER, shape: "dash" }] : [])],
-        band: b.x === "years_on" ? env.map((e) => [e.years_on, e.p10, e.p90]) : null, x: xAxis, y: { label: yLabel, log: b.log }, data: [...data.profiles, ...extraProfiles] }),
+        band: b.x === "years_on" ? env.map((e) => [e.years_on, e.p90, e.p10]) : null, x: xAxis, y: { label: yLabel, log: b.log }, data: [...data.profiles, ...extraProfiles] }),
       x.open.length && b.each ? el("p", { class: "quiet" }, "Dashed lines are modelled from each discovery's volume and best host with the assumptions on the Tieback page. They are not operators' plans. Select a few under Which discoveries for a clearer chart.") : null,
       el("div", { class: "row" }, check("Show each field", b.each, set("each", false)), check("Logarithmic scale", b.log, set("log", false)), csvButton("Download envelope", "benchmark_envelope", env)),
       table("Which fields contribute", data.coverage, { columns: ["fldName", "country", "included_in_selected_profile", "exclusion_reason", "production_basis"], on: focus })],
@@ -122,6 +124,11 @@ export function benchmarkView(main) {
           el("section", { class: "panel" }, el("h3", {}, `${name(at)} among ${peers.length} peers`), el("p", { class: "quiet" }, "Each dot is a field, the tick is the peer median and the large marker is the one you chose. A higher value is not always better, for example for water cut."),
             strips(peers, at, at.kind === "discovery" ? METRICS.slice(0, 1) : METRICS, name) || el("p", { class: "empty" }, "Fewer than four fields report these measures. Widen the peer group."))];
       },
+
+      check: () => realityCheck({ rows: [...ownRows, ...(me && me.country === "NCS" ? [me] : [])], peers, name, redraw: show, addOwn: () => { const panel = main.querySelector(".mine"); panel.open = true; panel.scrollIntoView({ block: "center", behavior: "smooth" }); },
+        costs: () => { const asked = JSON.stringify([b.countries, b.filters]); if (spent?.asked !== asked) spent = { asked, load: api("investment", { ...request(b), own: undefined, currency: "NOK" }).then((d) => today(d.annual, state.meta.year)).catch(() => new Map()) }; return spent.load; } }),
+
+      history: () => history({ peers, focusKey, pick }),
 
       size: () => size(peers, everything, openRows, cat, colourName, name, focus, onpick),
 
@@ -162,8 +169,8 @@ export function benchmarkView(main) {
           upload("profile", "Choose profile file", ".csv,.xlsx", load), el("div", { class: "row" }, el("button", { type: "button", class: "plain", onclick: template }, "Download a template")), data.profile_error ? note(data.profile_error, "error") : null,
           data.overlay && !data.overlay.length ? note("The imported profile cannot be shown on this measure. It needs well counts or a stated volume.") : null,
           el("div", { class: "controls" }, numberInput(`Your recoverable, ${unit}`, own.recoverable, mine("recoverable"), { min: 0 }), numberInput(`Your in place, ${unit}`, own.inplace, mine("inplace"), { min: 0 }), numberInput("First production year", own.start ?? state.meta.year + 3, mine("start"), { min: 1970, max: 2100, step: 1 }),
-            select("Average profile", [["p50", "P50, median"], ["mean", "Mean"], ["p10", "P10, low"], ["p90", "P90, high"]], own.statistic, mine("statistic")), check("Match the stated volume exactly", own.rescale, mine("rescale"))),
-          lines({ title: "Peer envelope", subtitle: `${BASES[b.basis]}, ${what}. Shaded band: P10 to P90.`, empty: env.length ? null : "At least three peers are needed for an envelope.", height: 420, band: env.map((e) => [e.years_on, e.p10, e.p90]), data: env, x: { label: "Years since production start", say: (v) => `Year ${v}` }, y: { label: yLabel },
+            select("Average profile", [["p50", "P50, median"], ["mean", "Mean"], ["p90", "P90, low"], ["p10", "P10, high"]], own.statistic, mine("statistic")), check("Match the stated volume exactly", own.rescale, mine("rescale"))),
+          lines({ title: "Peer envelope", subtitle: `${BASES[b.basis]}, ${what}. Shaded band: P90 to P10.`, empty: env.length ? null : "At least three peers are needed for an envelope.", height: 420, band: env.map((e) => [e.years_on, e.p90, e.p10]), data: env, x: { label: "Years since production start", say: (v) => `Year ${v}` }, y: { label: yLabel },
             series: [...envLines(envPoints), ...(data.overlay?.length ? [{ name: "Imported profile", color: FOCUS, width: 3.2, points: data.overlay.map((r) => [r.years_on, r.value]) }] : []), ...perField(x.own.flatMap((e) => e.profile).map((r) => ({ ...r, [b.x]: r.years_on })), "value")] }),
           !b.basis.startsWith("pct_") ? el("div", { class: "row" }, el("span", {}, "A scaled average profile needs a percentage measure."), el("button", { type: "button", class: "act", onclick: () => { b.basis = "pct_recoverable"; benchmarkView(main); } }, "Use % of recoverable")) :
             curve?.length ? [lines({ title: `Average profile scaled to ${smart(b.basis === "pct_inplace" ? own.inplace : own.recoverable)} ${unit}`, subtitle: `${smart(curve.at(-1).cumulative)} ${unit} over ${curve.length} years. It stops where fewer than three peers report.`, height: 300, data: curve, series: [{ name: "Annual volume", color: SERIES[1], area: true, points: curve.map((r) => [r.year, r.value]) }], x: { key: "year" }, y: { label: unit + " a year" } }), table("Average profile", curve)] :
@@ -185,7 +192,7 @@ export function benchmarkView(main) {
       table: () => [table("Peer table", everything, { on: focus, limit: 60, cells: { fldName: name }, percent: ["rf_oil", "rf_gas", "rf_oe", "cum_water_cut"], columns: ["fldName", "country", "hc_type", "area", "status", "operator", "drainage_strategy", "formations_text", "groups_text", "main_age", "main_lithology", "depth_mid_m", "hpht_label", "development_type", "pressure_bar", "temperature_c", "start_year", "years_on_production", "peak_year", "cum_oe", "recoverable_oe",
         "remaining_oe", "inplace_oe", "rf_oil", "rf_gas", "rf_oe", "producers_drilled", "producers_active", "injectors_drilled", "injectors_active", "injector_producer_ratio", "reserves_per_producer", "peak_offtake_pct", "cum_water_cut", "concept_text", "sub_area"] })],
     };
-    return [...warnings(data.warnings), both ? el("p", { class: "quiet" }, "UK gas is gas sent to pipeline and UK oil equivalent leaves out NGL, so UK and Norwegian volumes are not fully like for like. UK reserves, wells and costs are not published at field level.") : null, views[b.tab](), ["pt", "cost", "size"].includes(b.tab) ? null : method()];
+    return [...warnings(data.warnings), both ? el("p", { class: "quiet" }, "UK gas is gas sent to pipeline and UK oil equivalent leaves out NGL, so UK and Norwegian volumes are not fully like for like. UK reserves, wells and costs are not published at field level.") : null, views[b.tab](), ["pt", "cost", "size", "check", "history"].includes(b.tab) ? null : method()];
   }
 
   function cost(peers, cat, colourName, name, focus, key, byName, both, extra) {
@@ -227,7 +234,7 @@ export function benchmarkView(main) {
 
   function template() { const u = new Blob(["year,oil,gas,water,wells\n2030,0.8,0.3,0.0,3\n2031,2.4,0.9,0.1,6\n2032,2.3,0.9,0.4,6\n2033,1.9,0.8,0.9,6\n"], { type: "text/csv" }); const a = el("a", { href: URL.createObjectURL(u), download: "profile_template.csv" }); a.click(); }
   const method = () => how("The current calendar year is left out because it is incomplete, and so is last year until 1 March, when December has normally been published. Year 1 is the first year that reaches your chosen share of peak production.", "Per-well values divide by producers completed and not yet plugged that year. Wells with no plugging date stay counted, so late-life values can be low.", "Recovery factor is the latest recoverable volume divided by the volume in place. Values above 100% are left out.",
-    "1 billion Sm³ of gas counts as 1 million Sm³ o.e. P90 is the high case and P10 the low case.", "Formations, drainage strategy, depth and concept are read from SODIR's field descriptions by fixed rules. Where the text says nothing, the value stays empty.");
+    "1 billion Sm³ of gas counts as 1 million Sm³ o.e. P90 is the low case, exceeded by nine fields in ten, and P10 the high case.", "Formations, drainage strategy, depth and concept are read from SODIR's field descriptions by fixed rules. Where the text says nothing, the value stays empty.");
   load(false);
 }
 

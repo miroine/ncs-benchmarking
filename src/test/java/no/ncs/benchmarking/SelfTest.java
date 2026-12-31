@@ -55,7 +55,10 @@ public final class SelfTest {
             var profiles = Benchmark.profiles(both, master, product, basis, ncsWells, YEAR, master.keySet());
             var envelope = Benchmark.envelope(profiles);
             list("profiles", golden.get("profiles_" + product + "_" + basis), profiles, "fldName", "year");
-            list("envelopes", golden.get("env_" + product + "_" + basis), envelope, "years_on");
+            // The original application called the high case P90. This one follows petroleum practice, where P90 is the low case.
+            var reference = rows(golden.get("env_" + product + "_" + basis)).stream().map(r -> new Row(r).with("p90", r.get("p10")).with("p10", r.get("p90"))).toList();
+            list("envelopes", reference, envelope, "years_on");
+            check("envelopes", "P90 is the low case", envelope.stream().allMatch(r -> r.num("p90") <= r.num("p50") && r.num("p50") <= r.num("p10")));
             if (product.equals("oe") && basis.equals("pct_recoverable")) list("type curve", golden.get("curve"), Benchmark.typeCurve(envelope, 80, 2030, "mean", true), "year");
         }
         list("GOR and water cut", golden.get("ratios"), Benchmark.ratios(both, master, YEAR, master.keySet()), "fldName", "year");
@@ -117,6 +120,7 @@ public final class SelfTest {
         geodesy();
         screening();
         value();
+        saved();
         imports();
 
         checked.forEach((name, n) -> System.out.printf("%-20s %,8d values compared%n", name, n));
@@ -198,7 +202,7 @@ public final class SelfTest {
         check("value", "cost " + cost, close(cost.num("capex"), 5000 + 1800 + 2400 + 1400));
         Row oil = Row.of("oe", 7.0, "oil", 5.0, "gas", 1.0, "hc_type", "OIL"), host = Row.of("km", 10.0, "liquids_gap", 5.0, "liquids_best", 6.0, "last_year", 2025, "years_left", 12.0);
         var near = Value.of(oil, host, deck, 2026);
-        check("value", "wells and flags " + near, near.num("wells") == 4 && near.list("flags").isEmpty() && near.num("breakeven_low") < near.num("breakeven") && near.num("breakeven") < near.num("breakeven_high"));
+        check("value", "wells and flags " + near, near.num("wells") == 4 && near.list("flags").isEmpty());
         check("value", "liquids include NGL", Value.split(oil)[0] == 6 && Value.split(oil)[1] == 1);
         check("value", "farther costs more", Value.of(oil, new Row(host).with("km", 60.0), deck, 2026).num("breakeven") > near.num("breakeven"));
         check("value", "less room is worth less", Value.of(oil, new Row(host).with("liquids_gap", .4).with("liquids_best", .6), deck, 2026).num("npv") < near.num("npv"));
@@ -209,10 +213,93 @@ public final class SelfTest {
         check("value", "unknown room is flagged " + bare, Boolean.FALSE.equals(bare.get("room_known")) && bare.list("flags").size() == 1);
         check("value", "no volume, no value", Value.of(Row.of("hc_type", "OIL"), host, deck, 2026).isEmpty());
         check("value", "last year is open until March", Api.openYear(java.time.LocalDate.of(2027, 1, 1)) == 2026 && Api.openYear(java.time.LocalDate.of(2027, 2, 28)) == 2026 && Api.openYear(java.time.LocalDate.of(2027, 3, 1)) == 2027);
+        ranges(oil, host, deck);
         boolean rejected = false;
         try { Value.deck(java.util.Map.of("discount", 900)); } catch (IllegalArgumentException e) { rejected = true; }
         check("value", "out-of-range assumption must be rejected", rejected);
     }
+
+    /** The sampled range against plain random draws, and joint projects against hand-worked cost. */
+    private static void ranges(Row oil, Row host, Row deck) {
+        for (double p : new double[] {.1, .5, .9, .975}) check("ranges", "normal deviate " + p, Math.abs(Value.deviate(p) - Map.of(.1, -1.2815515655, .5, 0.0, .9, 1.2815515655, .975, 1.9599639845).get(p)) < 1e-8);
+        check("ranges", "one in ten", close(Value.factor(-1.2815515655446004, .6, 1.5), .6) && close(Value.factor(1.2815515655446004, .6, 1.5), 1.5) && close(Value.factor(0, .6, 1.5), 1));
+        var c = Value.plan(oil, host, "liquids", deck, 2026, 7400);
+        var r = Value.range(c, Value.breakeven(c), deck);
+        var random = new java.util.Random(7);
+        int n = 6000, pays = 0;
+        double[] be = new double[n], npv = new double[n];
+        for (int i = 0; i < n; i++) {
+            var s = c.sized(Value.factor(random.nextGaussian(), .6, 1.5)).costing(Value.factor(random.nextGaussian(), .8, 1.4));
+            be[i] = Value.breakeven(s);
+            npv[i] = Value.run(s.priced(Value.factor(random.nextGaussian(), .7, 1.4))).npv();
+            if (npv[i] > 0) pays++;
+        }
+        java.util.Arrays.sort(be);
+        java.util.Arrays.sort(npv);
+        for (var k : List.of("low", "mid", "high")) { double want = be[(int) (n * Map.of("low", .1, "mid", .5, "high", .9).get(k))]; check("ranges", "breakeven " + k + " " + r.num("breakeven_" + k) + " vs " + want, Math.abs(r.num("breakeven_" + k) / want - 1) < .03); }
+        double width = npv[n * 9 / 10] - npv[n / 10];
+        for (var k : List.of("p90", "p50", "p10")) { double want = npv[(int) (n * Map.of("p90", .1, "p50", .5, "p10", .9).get(k))]; check("ranges", "value " + k + " " + r.num("npv_" + k) + " vs " + want, Math.abs(r.num("npv_" + k) - want) < .05 * width); }
+        check("ranges", "chance " + r.num("chance") + " vs " + pays / (double) n, Math.abs(r.num("chance") - pays / (double) n) < .03);
+
+        // Three points on one meridian, 0.1 degree of latitude (11.12 km) apart; the line runs host, first, second.
+        Row base = new Row(host).with("lon", 2.0).with("lat", 60.0).with("facility", "A"), one = new Row(oil).with("id", 1).with("lon", 2.0).with("lat", 60.1), two = new Row(oil).with("id", 2).with("lon", 2.0).with("lat", 60.2);
+        double step = Shelf.km(base, one);
+        var legs = Value.network(List.of(two, one), base);
+        check("ranges", "network " + legs, legs.size() == 2 && Math.abs(legs.get(0).num("km") - step) < 1e-6 && Math.abs(legs.get(1).num("km") - step) < 1e-6);
+        var single = Value.of(one, new Row(base).with("km", step), deck, 2026);
+        var alone = Map.of(1, single.num("npv"), 2, Value.of(two, new Row(base).with("km", 2 * step), deck, 2026).num("npv"));
+        var solo = Value.joint(List.of(one), alone, base, deck, 2026, false);
+        check("ranges", "one member equals the single case", Math.abs(solo.num("npv") - single.num("npv")) < 1e-6 && close(solo.num("breakeven"), single.num("breakeven")));
+        var both = Value.joint(Value.grow(one, List.of(two), alone, base, deck, 2026), alone, base, deck, 2026, false);
+        check("ranges", "joint cost " + both, Math.abs(both.num("capex") - (8 * 1000 + 2 * 900 + 2 * step * 120 + 1400)) < 1e-6 && both.num("wells") == 8);
+        check("ranges", "joint gain " + both, Math.abs(both.num("gain") - (both.num("npv") - Math.max(0, alone.get(1)) - Math.max(0, alone.get(2)))) < 1e-6 && both.num("gain") > 0);
+        check("ranges", "projects share no discovery", Value.apartFrom(List.of(both, new Row(both).with("gain", 1.0))).size() == 1);
+
+        var history = Benchmark.revisions(List.of(Row.of("fldName", "A", "fldVersion", 2004, "fldRecoverableOE", 100.0), Row.of("fldName", "A", "fldVersion", 2005, "fldRecoverableOE", 150.0), Row.of("fldName", "B", "fldVersion", 2010, "fldRecoverableOE", 10.0),
+            Row.of("fldName", "B", "fldVersion", 2009, "fldRecoverableOE", 20.0), Row.of("fldName", "C", "fldVersion", 2004, "fldRecoverableOE", 5.0)), f -> f.equals("C") ? 2003 : 1990);
+        check("ranges", "revisions " + history, history.size() == 3 && close(history.get(0).num("change"), .5) && history.get(0).get("since_approval").equals(false) && close(history.get(1).num("change"), -.5) && history.get(1).get("since_approval").equals(true) && history.get(2).get("since_approval").equals(true));
+    }
+
+    /** A saved copy answers first and is replaced in the background; a failed renewal keeps it; answers follow the data. */
+    private static void saved() throws IOException {
+        var folder = Files.createTempDirectory("saved");
+        Files.writeString(folder.resolve("time"), "2026-01-02T03:04:05Z");
+        Files.write(folder.resolve(Web.file("a")), Answers.zip("old"));
+        var fetches = new java.util.concurrent.atomic.AtomicInteger();
+        var broken = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var web = new Web() { @Override byte[] fetch(String url, int seconds) throws IOException { fetches.incrementAndGet(); if (broken.get()) throw new java.net.http.HttpTimeoutException("down"); return "new".getBytes(StandardCharsets.UTF_8); } };
+        web.useSaved(folder);
+        var cache = new Cache(web);
+        cache.savedWait = 100;
+        java.util.function.Supplier<String> load = () -> { try { return new String(web.get("a", 1), StandardCharsets.UTF_8); } catch (IOException e) { throw new Unavailable("Down.", e); } };
+        java.util.function.Supplier<String> read = () -> cache.get("a", java.time.Duration.ofHours(1), null, load);
+        check("saved data", "saved copy first", read.get().equals("old") && fetches.get() == 0 && cache.anySaved() && cache.fetched("a").equals(web.savedAt()));
+        pause(400);
+        check("saved data", "a failed renewal keeps the copy", read.get().equals("old") && fetches.get() == 1 && cache.anySaved() && cache.version() == 0);
+        broken.set(false);
+        cache.refresh();
+        check("saved data", "the reader's own refresh waits for new data", read.get().equals("new") && !cache.anySaved() && cache.version() > 0);
+        var again = new Web() { @Override byte[] fetch(String url, int seconds) { return "new".getBytes(StandardCharsets.UTF_8); } };
+        again.useSaved(folder);
+        var second = new Cache(again);
+        second.savedWait = 100;
+        var told = new java.util.concurrent.atomic.AtomicInteger();
+        second.onRenewed(told::incrementAndGet);
+        java.util.function.Supplier<String> live = () -> second.get("a", java.time.Duration.ofHours(1), null, () -> { try { return new String(again.get("a", 1), StandardCharsets.UTF_8); } catch (IOException e) { throw new Unavailable("Down.", e); } });
+        check("saved data", "saved copy", live.get().equals("old"));
+        pause(400);
+        check("saved data", "renewed in the background", live.get().equals("new") && !second.anySaved() && second.version() == 1 && told.get() == 1);
+        check("saved data", "same question", Answers.key("x", Json.object("{\"b\":1,\"a\":{\"d\":null,\"c\":0.05}}")).equals(Answers.key("x", Json.object("{\"a\":{\"c\":0.05},\"b\":1.0}"))));
+        var api = new Api(new DemoWeb(), true, DAY);
+        for (var q : Answers.OPENING.entrySet()) {
+            var body = Json.object(q.getValue());
+            var one = api.answers.of(q.getKey(), body, q.getValue());
+            check("saved data", "kept answer " + q.getKey(), one == api.answers.of(q.getKey(), body, q.getValue()) && new String(Answers.unzip(one.zip()), StandardCharsets.UTF_8).equals(Json.write(api.handle(q.getKey(), body))));
+        }
+        check("saved data", "uploads are never kept", api.answers.of("benchmark", new Row(), "x".repeat(3000)) == null && api.answers.of("economics", new Row(), "{}") == null);
+    }
+
+    private static void pause(int ms) { try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
 
     private static void imports() {
         var file = new Tables.Upload("profile.csv", "\uFEFFYear;Oil;Gas (billion Sm3);Producers\r\n2030;0.8;0.3;3\r\n2031;2.4;0.9;6\r\n".getBytes(StandardCharsets.UTF_8));

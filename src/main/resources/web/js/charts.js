@@ -226,7 +226,7 @@ export function lines({ series, x = {}, y = {}, band, refs = [], legend, data, u
         if (p) svg.append("text").attr("class", "label halo").attr("x", Math.min(sx(p[0]) + 6, w - 6)).attr("y", Math.max(m.t, sy(p[1]) - 7)).attr("text-anchor", sx(p[0]) > w - 120 ? "end" : "start").text(s.tag);
       }
       const top = bands.length ? d3.greatest(bands, (b) => b[2]) : null;
-      if (top && w > 420) { callout(svg, sx(top[0]) + 6, sy(top[2]) - 6, "P90", "start"); const later = bands.find((b) => b[0] >= top[0] + 3) ?? bands.at(-1); callout(svg, sx(later[0]), sy(cap(later[1])) + 13, "P10"); }
+      if (top && w > 420) { callout(svg, sx(top[0]) + 6, sy(top[2]) - 6, "P10", "start"); const later = bands.find((b) => b[0] >= top[0] + 3) ?? bands.at(-1); callout(svg, sx(later[0]), sy(cap(later[1])) + 13, "P90"); }
       const mine = shown.find((s) => s.color === FOCUS && s.points.some((p) => good(p) && inside(p[0])));
       if (mine && !y.domain) {
         const p = d3.greatest(mine.points.filter((q) => good(q) && inside(q[0])), (q) => q[1]), px = sx(p[0]);
@@ -368,7 +368,7 @@ export function spread({ rows, value, cat, name, focus, log, format = smart, uni
   const list = rows.filter((r) => isNumber(r[value]) && (!log || r[value] > 0));
   const groups = d3.groups(list, cat.raw).map(([, v]) => ({ name: cat.name(v[0]), color: cat.color(v[0]), rows: v, median: d3.median(v.filter(reported), (r) => r[value]) })).sort((a, b) => (b.median ?? -1) - (a.median ?? -1));
   return figure({
-    ...rest, legend: kinds(list), subtitle: rest.subtitle ?? `${unit}. Bar: middle half of the group. Tick: median.`, data: list.map((r) => ({ field: name(r), group: cat.name(r), [value]: r[value] })), height: 32 + groups.length * 58,
+    ...rest, legend: kinds(list), subtitle: rest.subtitle ?? `${unit.replace(/\.$/, "")}. Bar: middle half of the group. Tick: median.`, data: list.map((r) => ({ field: name(r), group: cat.name(r), [value]: r[value] })), height: 32 + groups.length * 58,
     draw(svg, w, h, view) {
       const sx = (log ? d3.scaleLog() : d3.scaleLinear()).domain(extent(list.map((r) => r[value]), log)).range([10, w - 12]);
       if (!log) sx.nice();
@@ -437,22 +437,23 @@ export function scatter({ rows, x, y, size, cat, name, focus, info = () => [], l
 // ---------------------------------------------------------------- position strips
 
 /** Where the field in focus sits among its peers, metric by metric. */
-export function strips(rows, current, metrics, name) {
+export function strips(rows, current, metrics, name, tail = null) {
   const out = [];
   for (const m of metrics) {
     const list = rows.filter((r) => isNumber(r[m.key]) && (!m.log || r[m.key] > 0)).sort((a, b) => a[m.key] - b[m.key]);
     if (list.length < 4) continue;
-    const mine = current?.[m.key], has = isNumber(mine) && (!m.log || mine > 0), below = has ? list.filter((r) => r[m.key] < mine).length / Math.max(1, list.length - 1) : null;
+    const mine = current?.[m.key], has = isNumber(mine) && (!m.log || mine > 0), below = has ? list.filter((r) => r[m.key] < mine).length / Math.max(1, list.length - (list.some((r) => r.fldName === current.fldName) ? 1 : 0)) : null;
     const holder = el("div");
     const say = m.format ?? smart;
     out.push(el("div", { class: "strip" }, el("div", {}, m.name, el("br"), el("small", {}, m.unit)), holder, el("div", {}, el("b", {}, has ? say(mine) : "—"), el("small", {}, has ? `Higher than ${Math.round(100 * Math.min(1, below))}%` : "Not reported"))));
     new ResizeObserver(([entry]) => {
       const w = entry.contentRect.width;
       if (!w) return;
-      const sx = (m.log ? d3.scaleLog() : d3.scaleLinear()).domain([list[0][m.key], list.at(-1)[m.key]]).range([7, w - 7]);
+      const sx = (m.log ? d3.scaleLog() : d3.scaleLinear()).domain(tail && has ? d3.extent([list[0][m.key], list.at(-1)[m.key], mine]) : [list[0][m.key], list.at(-1)[m.key]]).range([7, w - 7]);
       if (sx.domain()[0] === sx.domain()[1]) return;
       const svg = d3.create("svg").attr("viewBox", `0 0 ${w} 30`).attr("aria-hidden", "true");
       svg.append("line").attr("x1", 0).attr("x2", w).attr("y1", 15).attr("y2", 15).style("stroke", "var(--line)");
+      if (tail) { const [a, z] = [tail, 1 - tail].map((q) => sx(d3.quantile(list, q, (r) => r[m.key]))); svg.append("rect").attr("x", a).attr("width", Math.max(2, z - a)).attr("y", 6).attr("height", 18).attr("rx", 2).style("fill", SERIES[0]).attr("opacity", .18); }
       svg.append("g").selectAll("circle").data(list).join("circle").attr("cx", (r) => sx(r[m.key])).attr("cy", 15).attr("r", 4).style("fill", SERIES[0]).attr("opacity", .5).on("pointermove", (e, r) => showTip(e, [name(r), `${say(r[m.key])} ${m.unit}`])).on("pointerleave", hideTip);
       const mid = sx(d3.median(list, (r) => r[m.key]));
       svg.append("rect").attr("x", mid - 1).attr("width", 2).attr("y", 5).attr("height", 20).style("fill", INK);

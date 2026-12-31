@@ -171,7 +171,7 @@ final class Benchmark {
         return out;
     }
 
-    /** P10 / P50 / P90 / mean by year on production where at least three fields report (P90 = high case). */
+    /** P10 / P50 / P90 / mean by year on production where at least three fields report (P90 = low case, exceeded by nine fields in ten; P10 = high case). */
     static List<Row> envelope(List<Row> profiles) {
         var byYear = new TreeMap<Double, List<Double>>();
         for (var p : profiles) byYear.computeIfAbsent(p.num("years_on"), k -> new ArrayList<>()).add(p.num("value"));
@@ -179,7 +179,24 @@ final class Benchmark {
         byYear.forEach((on, list) -> {
             if (list.size() < 3) return;
             var v = list.stream().mapToDouble(Double::doubleValue).toArray();
-            out.add(Row.of("years_on", on, "p10", quantile(v, .1), "p50", quantile(v, .5), "p90", quantile(v, .9), "mean", java.util.Arrays.stream(v).average().orElseThrow(), "n", v.length));
+            out.add(Row.of("years_on", on, "p90", quantile(v, .1), "p50", quantile(v, .5), "p10", quantile(v, .9), "mean", java.util.Arrays.stream(v).average().orElseThrow(), "n", v.length));
+        });
+        return out;
+    }
+
+    /**
+     * Yearly estimates of recoverable oil equivalent per field. `since_approval` marks fields that entered the accounts after they began,
+     * or were approved the year before, so that their first estimate is close to the one in the plan.
+     */
+    static List<Row> revisions(List<Row> reserves, java.util.function.ToDoubleFunction<String> approved) {
+        double begin = reserves.stream().mapToDouble(r -> r.num("fldVersion")).filter(y -> y > 1900).min().orElse(Double.NaN);
+        var out = new ArrayList<Row>();
+        group(reserves, "fldName").forEach((field, rows) -> {
+            var years = new TreeMap<Integer, Double>();
+            for (var r : rows) if (r.num("fldVersion") > 1900 && r.num("fldRecoverableOE") > 0) years.put((int) r.num("fldVersion"), r.num("fldRecoverableOE"));
+            if (years.isEmpty()) return;
+            double plan = approved.applyAsDouble(field), first = years.firstKey();
+            out.add(Row.of("name", field, "pdo_year", plan, "since_approval", first > begin || plan >= begin - 1, "years", List.copyOf(years.keySet()), "oe", List.copyOf(years.values()), "change", years.lastEntry().getValue() / years.firstEntry().getValue() - 1));
         });
         return out;
     }
@@ -258,9 +275,9 @@ final class Benchmark {
         parts.add(peers.size() + " peer fields");
         Row peak = null;
         for (var e : envelope) if (peak == null || e.num("p50") > peak.num("p50")) peak = e;
-        if (peak != null) parts.add(String.format(Locale.UK, "median peak of %,.2f %s per year in year %d (P10 %,.2f to P90 %,.2f)", peak.num("p50"),
+        if (peak != null) parts.add(String.format(Locale.UK, "median peak of %,.2f %s per year in year %d (P90 %,.2f to P10 %,.2f)", peak.num("p50"),
             switch (basis) { case "pct_recoverable" -> "% of recoverable"; case "pct_inplace" -> "% of in place"; case "per_well" -> unit + " per well"; default -> unit; },
-            (int) peak.num("years_on"), peak.num("p10"), peak.num("p90")));
+            (int) peak.num("years_on"), peak.num("p90"), peak.num("p10")));
         var rows = List.copyOf(peers);
         if (rows.stream().filter(r -> r.has("rf_oil")).count() >= 3) parts.add(String.format(Locale.UK, "median oil recovery factor %.0f%%", 100 * median(rows, "rf_oil")));
         if (rows.stream().filter(r -> r.has("injector_producer_ratio")).count() >= 3) parts.add(String.format(Locale.UK, "median %.2f injectors per producer", median(rows, "injector_producer_ratio")));

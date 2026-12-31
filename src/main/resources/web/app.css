@@ -287,8 +287,15 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
   .assume > div { display: none !important; } .table table { font-size: 9.5px; } .table th, .table td, .table th button { padding: 3px 4px; white-space: normal; font-size: inherit; min-height: 0; }
   .top, .sub, .filters, .controls, .sheettools, .actions, .back, .act, .plain, .how { display: none !important; }
   body { padding: 0; } main { padding: 0; } .panel, figure, .hosts > li, tr { break-inside: avoid; } .table > header, thead { break-after: avoid; } .table:has(tr:nth-child(-n+12):last-child) { break-inside: avoid; } .scroll { max-height: none; overflow: visible; }
-  body:has(.sheet) > .demo, body:has(.sheet) > footer, main:has(.sheet) > h1, main:has(.sheet) .note { display: none; }
+  body:has(.sheet) > .demo, body:has(.sheet) > .saved, body:has(.sheet) > footer, main:has(.sheet) > h1, main:has(.sheet) .note { display: none; }
   .sheet { zoom: 1; padding: 0; } .fit { overflow: visible; }
 }
 
 .many > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.saved { margin: 40px 0 -24px; padding: 0 var(--gutter); color: var(--soft); font-size: 14px; }
+.verdict { white-space: nowrap; font-weight: 500; }
+.verdict.warn { color: var(--focus); }
+.verdict.ok { color: var(--accent); }
+.partners { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 4px 0 10px; }
+.names { display: flex; flex-wrap: wrap; gap: 2px 14px; white-space: normal; min-width: 220px; }

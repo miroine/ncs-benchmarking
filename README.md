@@ -20,6 +20,8 @@ Open http://localhost:8080. On Windows you can double-click `run.bat`; on macOS 
 | `--demo` | Invented sample data, no network needed |
 | `--port 9000` | Another port (the `PORT` environment variable also works) |
 | `--host 0.0.0.0` | Let other machines connect. There is no login, so do this only on a network you trust |
+| `--save folder` | Download what the opening views need into a folder, then stop. The Dockerfile does this while it builds |
+| `--saved folder` | Start from that folder at once and load newer data in the background |
 | `--data folder` | Read SODIR tables from CSV files you exported, for example `field.csv` or `field_production_yearly.csv` |
 
 Behind a company proxy, start with `java -Dhttps.proxyHost=proxy.example.com -Dhttps.proxyPort=8080 -jar dist/ncs-benchmarking.jar`.
@@ -28,7 +30,7 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 
 ## Host it on Render
 
-`render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. The page has no login: anyone with the address can use it.
+`render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. The image holds a copy of the public data from the day it was built, so a server that wakes up can answer at once; the page says when it shows that copy. The page has no login: anyone with the address can use it.
 
 ## Build and test
 
@@ -44,11 +46,11 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 | Path | Content |
 |---|---|
 | `App.java`, `Api.java` | Web server and the requests the page makes |
-| `Sodir.java`, `Nsta.java`, `Geo.java`, `Web.java`, `Cache.java` | Loading, cleaning and caching SODIR, NSTA and map data |
+| `Sodir.java`, `Nsta.java`, `Geo.java`, `Web.java`, `Cache.java`, `Answers.java` | Loading, cleaning and caching SODIR, NSTA and map data |
 | `Extract.java`, `Pressure.java`, `Reservoir.java` | Facts from SODIR descriptions, pressure and temperature, reservoir observations |
 | `Shelf.java`, `Analogues.java`, `Tieback.java`, `Value.java` | Positions, discoveries and platforms; field similarity; host screening; rough cost and breakeven |
 | `Benchmark.java`, `Investments.java`, `Economics.java`, `Portfolio.java` | The calculations |
-| `web/js/benchmark.js`, `fields.js`, `tieback.js`, `value.js`, `portfolio.js`, `analogues.js`, `brief.js`, `map.js`, `shelfmap.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
+| `web/js/benchmark.js`, `fields.js`, `tieback.js`, `value.js`, `portfolio.js`, `analogues.js`, `check.js`, `brief.js`, `map.js`, `shelfmap.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
 | `web/js/charts.js`, `web/app.css` | Chart library and visual design |
 | `data/` | Curated pressure, temperature and reservoir tables. Edit these to add values |
 
@@ -57,8 +59,12 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 - New in the charts: drag to zoom, select a legend entry to hide it, full screen, PNG and SVG export, 12-month averages, and oil or gas rate against cumulative production.
 - New: the analogue finder (Fields, Analogues). It ranks Norwegian fields on eight traits with weights you set, and can send the closest ones to Benchmark as the peer group.
 - New: tieback screening. It lists discoveries SODIR shows without a development decision and ranks processing platforms by distance, room and reserves left. Room compares the host field's latest full year with its best year. It is a hint, not a capacity.
-- New: rough investment, after-tax value and breakeven for every open discovery and host. All 18 assumptions can be changed on the page, each with its reason. The four cost rates were chosen by hand to land near published Norwegian projects, which the page lists beside the result. For ranking only.
+- New: rough investment, after-tax value and breakeven for every open discovery and host. All 24 assumptions can be changed on the page, each with its reason. The four cost rates were chosen by hand to land near published Norwegian projects, which the page lists beside the result. For ranking only.
 - New in Benchmark: open Norwegian discoveries and your own cases beside the fields. Own cases are typed in, pasted from Excel or read from .csv and .xlsx files. They are read in the browser and never sent to the server. Neither counts in a median or percentile. Discovery profiles and investment are modelled and drawn as such.
+- New: a low-to-high range on breakeven and value, and the chance that a discovery pays, from 500 cases in which volume, investment and prices vary between limits you can set.
+- New: joint projects. Neighbouring discoveries share a line network and one host. The app finds the sets that gain most, and you can choose partners and host yourself.
+- New in Benchmark: a reality check of your own case against its closest analogues, worked out in the browser, and the history of SODIR's yearly estimates for each field.
+- P90 is now the low case and P10 the high case, as is usual in petroleum work. The Streamlit app had them the other way round.
 - New: recoverable volume by discovery year, and the running total found over time.
 - Breakeven is an oil price in USD per bbl, with the gas price moved by the same share.
 - New: a one-page A4 field brief (Fields, Brief) to print or save as PDF.

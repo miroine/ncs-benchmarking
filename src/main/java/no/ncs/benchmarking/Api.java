@@ -22,7 +22,8 @@ import java.util.stream.Collectors;
 
 /** Turns one JSON request into one JSON answer. Holds no user state: uploads travel with each request. */
 final class Api {
-    private final Cache cache = new Cache();
+    private final Cache cache;
+    final Answers answers;
     private final Sodir sodir;
     private final Nsta nsta;
     private final Geo geo;
@@ -35,6 +36,9 @@ final class Api {
     private volatile Facts facts = new Facts(null, Map.of());
 
     Api(Web web, boolean demo, LocalDate fixedToday) {
+        cache = new Cache(web);
+        answers = new Answers(this, cache);
+        cache.onRenewed(answers::prepare);
         sodir = new Sodir(web, cache);
         nsta = new Nsta(web, cache);
         geo = new Geo(web, cache);
@@ -46,6 +50,11 @@ final class Api {
     /** The first year whose figures are not complete. December is published some two months later, so last year stays open until March. */
     static int openYear(LocalDate day) { return day.getMonthValue() < 3 ? day.getYear() - 1 : day.getYear(); }
     private int openYear() { return openYear(today()); }
+
+    boolean saved() { return cache.anySaved(); }
+
+    /** Answers are kept for one base year only. */
+    String day() { return today().getYear() + " " + openYear(); }
 
     private LocalDate today() { return fixedToday != null ? fixedToday : LocalDate.now(ZoneOffset.UTC); }
 
@@ -74,6 +83,7 @@ final class Api {
             case "discoveries" -> discoveries(q);
             case "tieback" -> tieback(q);
             case "surroundings" -> surroundings(q);
+            case "revisions" -> revisions();
             default -> null;
         };
     }
@@ -427,23 +437,103 @@ final class Api {
         var deck = Value.deck(q.get("deck"));
         var trends = trends(warnings);
         int year = today().getYear();
-        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "discoveries", shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).map(d -> {
+        var chosen = new LinkedHashMap<Integer, Row>();
+        var open = shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).toList();
+        var rows = open.stream().map(d -> {
             var row = new Row(d);
             row.remove("rings");
             var closest = Tieback.closest(d, hosts);
             row.putAll(closest);
             if (!d.has("oe") || !closest.has("host_km")) return row;
-            // Every host within 60 km is valued; a more remote discovery is valued on its nearest one.
-            var around = Tieback.hosts(d, hosts, trends, Math.max(60, closest.num("host_km") + 1));
-            var valued = around.stream().map(h -> new Row(h).with("value", Value.of(d, h, deck, year))).filter(h -> ((Row) h.get("value")).has("breakeven")).toList();
-            valued.stream().min(Comparator.<Row, Boolean>comparing(h -> !Boolean.TRUE.equals(((Row) h.get("value")).get("room_known"))).thenComparingDouble(h -> ((Row) h.get("value")).num("breakeven"))).ifPresent(h -> {
+            best(d, hosts, trends, deck, year).ifPresent(h -> {
                 var v = (Row) h.get("value");
+                chosen.put((int) d.num("id"), h);
                 row.with("best_host", h.str("facility")).with("best_km", h.num("km"));
-                for (var k : List.of("breakeven", "breakeven_low", "breakeven_high", "npv", "npv_before_tax", "value_per_capex", "capex", "wells", "flags")) row.put(k, v.get(k));
+                for (var k : List.of("breakeven", "npv", "npv_before_tax", "value_per_capex", "capex", "wells", "flags")) row.put(k, v.get(k));
+                row.putAll(Value.range(d, v, h, deck, year));
                 if (Boolean.TRUE.equals(q.get("profiles"))) row.put("profile", Value.profile(d, h, deck, year, v.num("capex")));
             });
             return row;
-        }).toList());
+        }).toList();
+        // Each discovery is tried as the start of a joint project on its own best host.
+        var groups = new ArrayList<Row>();
+        var sized = open.stream().filter(d -> chosen.containsKey((int) d.num("id"))).toList();
+        var alone = alone(chosen);
+        for (var d : sized) {
+            var near = near(d, sized);
+            if (near.isEmpty()) continue;
+            var h = chosen.get((int) d.num("id"));
+            var set = Value.grow(d, near, alone, h, deck, year);
+            if (set.size() < 2) continue;
+            var p = Value.joint(set, alone, h, deck, year, false);
+            if (p.num("gain") > 0) groups.add(p);
+        }
+        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "discoveries", rows, "groups", Value.apartFrom(groups));
+    }
+
+    private static final double NEIGHBOUR_KM = 25;
+
+    private static List<Row> near(Row d, List<Row> others) { return others.stream().filter(o -> o.num("id") != d.num("id") && o.num("oe") > 0 && Shelf.km(d, o) <= NEIGHBOUR_KM).toList(); }
+
+    private static Map<Integer, Double> alone(Map<Integer, Row> chosen) {
+        var out = new LinkedHashMap<Integer, Double>();
+        chosen.forEach((id, h) -> out.put(id, ((Row) h.get("value")).num("npv")));
+        return out;
+    }
+
+    /** The host with the lowest breakeven, those with public room first. Every host within 60 km is valued; a more remote discovery is valued on its nearest one. */
+    private java.util.Optional<Row> best(Row d, List<Row> hosts, Map<String, Row> trends, Row deck, int year) {
+        var around = Tieback.hosts(d, hosts, trends, Math.max(60, Tieback.closest(d, hosts).num("host_km") + 1));
+        var valued = around.stream().map(h -> new Row(h).with("value", Value.of(d, h, deck, year))).filter(h -> ((Row) h.get("value")).has("breakeven")).toList();
+        return valued.stream().min(Comparator.<Row, Boolean>comparing(h -> !Boolean.TRUE.equals(((Row) h.get("value")).get("room_known"))).thenComparingDouble(h -> ((Row) h.get("value")).num("breakeven")));
+    }
+
+    private static Row valued(Row h) { var out = new Row(h); out.putAll((Row) h.get("value")); return out; }
+
+    /** One discovery or point with its neighbours on one host. The page may choose the partners and the host; otherwise the best of both is found. */
+    private Row jointly(Row target, List<Row> near, List<Row> hosts, Map<String, Row> trends, Row deck, int year, Row q) {
+        var sized = near.stream().filter(n -> n.num("oe") > 0).toList();
+        if (!(target.num("oe") > 0) || sized.isEmpty()) return null;
+        var all = shelf.hosts();
+        var chosen = new LinkedHashMap<Integer, Row>();
+        for (var n : sized) best(n, all, trends, deck, year).ifPresent(h -> chosen.put((int) n.num("id"), h));
+        var alone = alone(chosen);
+        var self = best(target, all, trends, deck, year);
+        alone.put(target.has("id") ? (int) target.num("id") : -1, self.map(h -> ((Row) h.get("value")).num("npv")).orElse(Double.NaN));
+        // A neighbour's best host counts too, even when it lies outside the search around this discovery.
+        var places = new LinkedHashMap<String, Row>();
+        for (var h : hosts) if (h.has("npv")) places.put(h.str("facility"), h);
+        self.ifPresent(h -> places.putIfAbsent(h.str("facility"), valued(h)));
+        for (var h : chosen.values()) places.putIfAbsent(h.str("facility"), valued(h));
+        var hostsNear = List.copyOf(places.values());
+        var usable = hostsNear.stream().filter(h -> h.has("npv") && Boolean.TRUE.equals(h.get("room_known"))).toList();
+        if (usable.isEmpty()) usable = hostsNear.stream().filter(h -> h.has("npv")).toList();
+        var wanted = q.str("jointHost");
+        if (wanted != null && hostsNear.stream().anyMatch(h -> wanted.equals(h.str("facility")))) usable = hostsNear.stream().filter(h -> wanted.equals(h.str("facility"))).toList();
+        boolean given = q.get("with") instanceof List<?>;
+        var ids = new HashSet<>(numbers(q, "with"));
+        Row best = null, on = null;
+        List<Row> set = List.of();
+        for (var h : usable) {
+            var tried = new ArrayList<Row>();
+            if (given) { tried.add(target); sized.stream().filter(n -> ids.contains(n.num("id"))).forEach(tried::add); } else tried.addAll(Value.grow(target, sized, alone, h, deck, year));
+            var p = Value.joint(tried, alone, h, deck, year, false);
+            if (best == null || p.num("gain") > best.num("gain")) { best = p; on = h; set = tried; }
+        }
+        if (best == null) return null;
+        return Value.joint(set, alone, on, deck, year, true).with("hosts", hostsNear.stream().filter(h -> h.has("npv")).map(h -> h.str("facility")).toList())
+            .with("choices", sized.stream().map(n -> { var h = chosen.get((int) n.num("id")); return Row.of("id", (int) n.num("id"), "name", n.str("name"), "km", n.num("km"), "oe", n.num("oe"), "npv", h == null ? Double.NaN : ((Row) h.get("value")).num("npv"), "breakeven_oil", h == null ? Double.NaN : ((Row) h.get("value")).num("breakeven_oil")); }).toList());
+    }
+
+    /** Every yearly SODIR estimate of recoverable volume, field by field, with the first year each field appears. */
+    private Object revisions() {
+        var warnings = new ArrayList<String>();
+        var overview = sodir.load("overview", warnings);
+        var facts = facts(sodir.optional("description", warnings));
+        var phases = new LinkedHashMap<String, Row>();
+        for (var r : overview) phases.put(r.str("fldName"), r);
+        return Row.of("warnings", warnings).with("fields", Benchmark.revisions(sodir.load("reserves", warnings), field -> facts.getOrDefault(field, new Row()).num("pdo_year")).stream()
+            .map(r -> r.with("hc_type", phases.getOrDefault(r.str("name"), new Row()).str("fldHcType")).with("area", phases.getOrDefault(r.str("name"), new Row()).str("fldMainArea"))).toList());
     }
 
     private Map<String, Row> trends(List<String> warnings) {
@@ -469,17 +559,18 @@ final class Api {
         var around = target;
         var deck = Value.deck(q.get("deck"));
         int year = today().getYear();
-        var hosts = Tieback.hosts(target, shelf.hosts(), trends(warnings), radius);
-        for (var h : hosts) h.putAll(Value.of(around, h, deck, year));
+        var trends = trends(warnings);
+        var hosts = Tieback.hosts(target, shelf.hosts(), trends, radius);
+        for (var h : hosts) { h.putAll(Value.of(around, h, deck, year)); h.putAll(Value.range(around, h, h, deck, year)); }
         for (var h : hosts) h.put("swings", Value.swings(around, h, deck, year));
-        var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, 25)).map(d -> new Row(d).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
+        var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, NEIGHBOUR_KM)).map(d -> new Row(d).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
         // A discovery is compared on what SODIR publishes for it: size, fluid and place.
         List<Row> alike = List.of();
         try {
             var like = Row.of("recoverable_oe", target.num("oe"), "hc_type", target.str("hc_type"), "lon", target.get("lon"), "lat", target.get("lat"));
             if (target.has("oe") || target.has("hc_type")) alike = Analogues.rank(like, placed(warnings), Map.of("size", 3, "fluid", 3, "distance", 1)).stream().filter(r -> r.num("match") >= .5).limit(8).toList();
         } catch (Unavailable e) { warnings.add("Similar fields are left out. " + e.getMessage()); }
-        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "target", target, "radius", radius, "system", Tieback.system(target.str("hc_type")), "hosts", hosts, "nearby", near, "alike", alike, "outlines", outlines(target, radius * 1.15));
+        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "target", target, "radius", radius, "system", Tieback.system(target.str("hc_type")), "hosts", hosts, "nearby", near, "joint", jointly(around, near, hosts, trends, deck, year, q), "alike", alike, "outlines", outlines(target, radius * 1.15));
     }
 
     private List<Row> outlines(Row target, double radius) {
