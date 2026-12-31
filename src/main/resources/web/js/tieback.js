@@ -10,7 +10,7 @@ const pick = { unlikely: false, fluid: [], area: [], reach: null, chart: "breake
 const SYSTEM = { gas: "gas", liquids: "liquids including water", oe: "oil equivalent" };
 const phase = (t) => (t ? title(t).replace(/\/(\p{L})/gu, (_, c) => " and " + c.toLowerCase()) : "Not stated");
 const print = () => el("button", { type: "button", class: "act off", onclick: () => window.print() }, "Print or save as PDF");
-const opener = (d) => el("button", { type: "button", class: "name", onclick: () => { scrollTo(0, 0); go({ space: "tieback", target: String(d.id) }); } }, d.name);
+const opener = (d, text = d.name) => el("button", { type: "button", class: "name", onclick: () => { scrollTo(0, 0); go({ space: "tieback", target: String(d.id) }); } }, text);
 const fieldName = (n) => (n ? el("button", { type: "button", class: "name", onclick: () => { scrollTo(0, 0); go({ space: "fields", db: "NCS", field: n, section: "overview" }); } }, title(n)) : "—");
 
 export function tiebackView(main) { return state.target ? one(main) : list(main); }
@@ -53,7 +53,7 @@ function together(groups, shown, all) {
   const paid = rows.filter((g) => g.npv > 0 && g.members.some((m) => !(m.npv_alone > 0)));
   return el("section", {}, el("h2", {}, "Better together"), el("p", {}, `${rows.length} ${rows.length === 1 ? "group" : "groups"} of neighbours within 25 km ${rows.length === 1 ? "is" : "are"} worth more as one project with a shared line and host work.${paid.length ? ` ${rows.length === 1 ? "It brings" : `${paid.length} of them ${paid.length === 1 ? "brings" : "bring"}`} in at least one discovery that does not pay alone.` : ""} Open a discovery to change the partners.`),
     table("Joint projects", rows.map((g) => ({ ...g, legs: undefined, flags: g.flags[0] ?? null })), { columns: ["members", "facility", "oe", "km", "capex", "breakeven_oil", "npv", "npv_apart", "gain", "flags"], csv: rows.map((g) => ({ discoveries: g.members.map((m) => m.name).join("; "), host: g.facility, oe: g.oe, km: g.km, wells: g.wells, capex_mnok: g.capex, breakeven_usd_bbl: g.breakeven_oil, npv_mnok: g.npv, each_alone_mnok: g.npv_apart, gain_mnok: g.gain })),
-      cells: { members: (g) => el("span", { class: "names" }, g.members.map((m) => opener(byId.get(m.id) ?? m))), facility: (g) => title(g.facility), oe: (g) => smart(g.oe), km: (g) => fmt(g.km), capex: (g) => billion(g.capex), breakeven_oil: (g) => (isNumber(g.breakeven_oil) ? fmt(g.breakeven_oil) : "—"), npv: (g) => billion(g.npv), npv_apart: (g) => billion(g.npv_apart), gain: (g) => billion(g.gain) } }));
+      cells: { members: (g) => el("span", { class: "names" }, g.members.map((m) => opener(byId.get(m.id) ?? m, short(m.name)))), facility: (g) => title(g.facility), oe: (g) => smart(g.oe), km: (g) => fmt(g.km), capex: (g) => billion(g.capex), breakeven_oil: (g) => (isNumber(g.breakeven_oil) ? fmt(g.breakeven_oil) : "—"), npv: (g) => billion(g.npv), npv_apart: (g) => billion(g.npv_apart), gain: (g) => billion(g.gain) } }));
 }
 
 /** One discovery with the neighbours the reader ticks, or the best set the app finds. */

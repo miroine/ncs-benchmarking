@@ -72,7 +72,7 @@ final class Answers {
 
     private Answer ready(String key, boolean old) {
         var k = kept.get(key);
-        if (k == null || !k.day.equals(api.day()) || !k.answer.saved && k.made.plusSeconds(3600).isBefore(Instant.now())) return null;
+        if (k == null || !k.day.equals(api.day(key.substring(0, key.indexOf(' ')))) || !k.answer.saved && k.made.plusSeconds(3600).isBefore(Instant.now())) return null;
         // While the opening answers are being remade from newer data, the previous ones still serve.
         return k.version == cache.version() || old && preparing ? k.answer : null;
     }
@@ -82,7 +82,7 @@ final class Answers {
         var result = api.handle(path, body);
         var answer = new Answer(zip(Json.write(result)), cache.anySaved());
         // An answer with a warning may be better the next time.
-        if (result instanceof Row r && Json.array(r.get("warnings")).isEmpty()) kept.put(key, new Kept(answer, version, api.day(), Instant.now()));
+        if (result instanceof Row r && Json.array(r.get("warnings")).isEmpty()) kept.put(key, new Kept(answer, version, api.day(path), Instant.now()));
         return answer;
     }
 
@@ -100,20 +100,18 @@ final class Answers {
         for (var q : OPENING.entrySet()) {
             var body = Json.object(q.getValue());
             var a = make(key(q.getKey(), body), q.getKey(), body);
-            if (kept.containsKey(key(q.getKey(), body))) Files.write(folder.resolve("answer-" + q.getKey() + ".gz"), a.zip);
+            if (kept.containsKey(key(q.getKey(), body))) { Files.write(folder.resolve("answer-" + q.getKey() + ".gz"), a.zip); Files.writeString(folder.resolve("answer-" + q.getKey() + ".day"), api.day(q.getKey())); }
             System.out.println("Saved " + q.getKey() + ", " + a.zip.length / 1000 + " kB");
         }
-        Files.writeString(folder.resolve("day"), api.day());
         for (var more : List.of("field", "tops")) api.handle(more, Row.of("db", "NCS", "name", "OSEBERG"));
         api.handle("portfolio", Row.of("countries", List.of("NCS", "UKCS")));
     }
 
     void load(Path folder) {
         try {
-            if (!Files.exists(folder.resolve("day")) || !Files.readString(folder.resolve("day")).equals(api.day())) return;
             for (var q : OPENING.entrySet()) {
-                var file = folder.resolve("answer-" + q.getKey() + ".gz");
-                if (Files.exists(file)) kept.put(key(q.getKey(), Json.object(q.getValue())), new Kept(new Answer(Files.readAllBytes(file), true), cache.version(), api.day(), Instant.now()));
+                Path file = folder.resolve("answer-" + q.getKey() + ".gz"), day = folder.resolve("answer-" + q.getKey() + ".day");
+                if (Files.exists(file) && Files.exists(day) && Files.readString(day).equals(api.day(q.getKey()))) kept.put(key(q.getKey(), Json.object(q.getValue())), new Kept(new Answer(Files.readAllBytes(file), true), cache.version(), api.day(q.getKey()), Instant.now()));
             }
         } catch (IOException e) { System.err.println("Saved answers were not read: " + e); }
     }

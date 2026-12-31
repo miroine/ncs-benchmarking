@@ -298,4 +298,4 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .verdict.warn { color: var(--focus); }
 .verdict.ok { color: var(--accent); }
 .partners { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 4px 0 10px; }
-.names { display: flex; flex-wrap: wrap; gap: 2px 14px; white-space: normal; min-width: 220px; }
+.names { display: flex; flex-wrap: wrap; gap: 2px 14px; white-space: normal; min-width: 300px; }

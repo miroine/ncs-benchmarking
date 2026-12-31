@@ -53,8 +53,8 @@ final class Api {
 
     boolean saved() { return cache.anySaved(); }
 
-    /** Answers are kept for one base year only. */
-    String day() { return today().getYear() + " " + openYear(); }
+    /** Answers are kept for one base year only. Values are worked out in today's year; the rest follows the first year that is not complete. */
+    String day(String path) { return path.equals("discoveries") || path.equals("tieback") ? openYear() + " " + today().getYear() : String.valueOf(openYear()); }
 
     private LocalDate today() { return fixedToday != null ? fixedToday : LocalDate.now(ZoneOffset.UTC); }
 
