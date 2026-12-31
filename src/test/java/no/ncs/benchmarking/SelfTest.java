@@ -116,6 +116,7 @@ public final class SelfTest {
         });
         geodesy();
         screening();
+        value();
         imports();
 
         checked.forEach((name, n) -> System.out.printf("%-20s %,8d values compared%n", name, n));
@@ -175,6 +176,37 @@ public final class SelfTest {
         check("screening", "hosts " + hosts, hosts.size() == 1 && hosts.getFirst().str("facility").equals("B") && hosts.getFirst().list("facilities").equals(List.of("A")) && Boolean.TRUE.equals(hosts.getFirst().get("same_operator"))
             && close(hosts.getFirst().num("score"), .4 * (1 - hosts.getFirst().num("km") / 50) + .35 * .5 + .25 * .4));
         check("screening", "open discoveries", Tieback.open(Row.of("status", "Production not evaluated"), false) && !Tieback.open(Row.of("status", "Production not evaluated", "part_of", "Other"), false) && !Tieback.open(Row.of("status", "Production is unlikely"), false) && Tieback.open(Row.of("status", "Production is unlikely"), true));
+    }
+
+    /** Tieback value against an independent Python screening script (constant prices, tax nominal, base year undiscounted), run with the same inputs. */
+    private static void value() {
+        double[][] cases = { // oil, gas, cap, capex, start, standalone: after tax, before tax, produced, breakeven, last year, value per capex
+            {8.89, 7.95, 1e9, 15600, 4, 0, 3655.9829719173194, 17357.956467553275, 16.673502803483437, 0.5308575682738592, 2049, 1.356196572827314},
+            {5, 1, .6, 8000, 3, 0, 688.5186107567126, 3538.289652375364, 5.82739477474189, 0.76535701834473, 2046, 0.49914679392361805},
+            {1, .2, 1e9, 6000, 6, 0, -734.0663684117467, -3094.3055546658297, 1.0554619175032978, 2.414361619303236, 2041, -0.733175769370856},
+            {8.89, 7.95, 1e9, 15600, 4, 1, 2846.6278669590647, 17357.956467553275, 16.673502803483437, 0.6369353731952287, 2049, 1.356196572827314},
+            {5, 1, .6, 8000, 3, 1, 208.95098264351645, 3538.289652375364, 5.82739477474189, 0.9310131497659313, 2046, 0.49914679392361805},
+            {1, .2, 1e9, 6000, 6, 1, -1156.2347978527075, -3094.3055546658297, 1.0554619175032978, 2.9456242365085927, 2041, -0.733175769370856}};
+        for (var k : cases) {
+            var c = new Value.Case(k[0], k[1], .22, .25, k[2], (int) k[4], k[3], 150, 45, k[3] * .15, 5, 70, 3, 10, .08, .02, k[5] == 1, 2027, 45);
+            var o = Value.run(c);
+            double[] got = {o.npv(), o.before(), o.produced(), Value.breakeven(c), o.last(), o.before() / o.pvCapex()};
+            for (int i = 0; i < got.length; i++) check("value", "case " + k[0] + "/" + k[5] + " result " + i + ": " + got[i] + " vs " + k[6 + i], Math.abs(got[i] - k[6 + i]) <= 1e-6 * Math.max(1, Math.abs(k[6 + i])));
+        }
+        var deck = Value.deck(null);
+        var cost = Value.cost(5, 20, deck);
+        check("value", "cost " + cost, close(cost.num("capex"), 5000 + 1800 + 2400 + 1400));
+        Row oil = Row.of("oe", 7.0, "oil", 5.0, "gas", 1.0, "hc_type", "OIL"), host = Row.of("km", 10.0, "liquids_gap", 5.0, "years_left", 12.0);
+        var near = Value.of(oil, host, deck, 2026);
+        check("value", "wells and flags " + near, near.num("wells") == 4 && near.list("flags").isEmpty() && near.num("breakeven_low") < near.num("breakeven") && near.num("breakeven") < near.num("breakeven_high"));
+        check("value", "liquids include NGL", Value.split(oil)[0] == 6 && Value.split(oil)[1] == 1);
+        check("value", "farther costs more", Value.of(oil, new Row(host).with("km", 60.0), deck, 2026).num("breakeven") > near.num("breakeven"));
+        check("value", "less room is worth less", Value.of(oil, new Row(host).with("liquids_gap", .4), deck, 2026).num("npv") < near.num("npv"));
+        check("value", "no room, no value", !Value.of(oil, new Row(host).with("liquids_gap", 0.0), deck, 2026).has("npv"));
+        check("value", "no volume, no value", Value.of(Row.of("hc_type", "OIL"), host, deck, 2026).isEmpty());
+        boolean rejected = false;
+        try { Value.deck(java.util.Map.of("discount", 900)); } catch (IllegalArgumentException e) { rejected = true; }
+        check("value", "out-of-range assumption must be rejected", rejected);
     }
 
     private static void imports() {

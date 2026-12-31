@@ -411,12 +411,26 @@ final class Api {
     private static List<String> missing(Row target, Map<String, Integer> weights) { return weights.keySet().stream().filter(t -> weights.get(t) > 0 && Double.isNaN(Analogues.score(t, target, target))).toList(); }
 
     private Object discoveries(Row q) {
+        var warnings = new ArrayList<String>();
         var hosts = shelf.hosts();
         boolean unlikely = Boolean.TRUE.equals(q.get("unlikely"));
-        return Row.of("warnings", List.of(), "discoveries", shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).map(d -> {
+        var deck = Value.deck(q.get("deck"));
+        var trends = trends(warnings);
+        int year = today().getYear();
+        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "discoveries", shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).map(d -> {
             var row = new Row(d);
             row.remove("rings");
-            row.putAll(Tieback.closest(d, hosts));
+            var closest = Tieback.closest(d, hosts);
+            row.putAll(closest);
+            if (!d.has("oe") || !closest.has("host_km")) return row;
+            // Every host within 60 km is valued; a more remote discovery is valued on its nearest one.
+            var around = Tieback.hosts(d, hosts, trends, Math.max(60, closest.num("host_km") + 1));
+            var valued = around.stream().map(h -> new Row(h).with("value", Value.of(d, h, deck, year))).filter(h -> ((Row) h.get("value")).has("breakeven")).toList();
+            valued.stream().min(Comparator.comparingDouble(h -> ((Row) h.get("value")).num("breakeven"))).ifPresent(h -> {
+                var v = (Row) h.get("value");
+                row.with("best_host", h.str("facility")).with("best_km", h.num("km"));
+                for (var k : List.of("breakeven", "breakeven_low", "breakeven_high", "npv", "npv_before_tax", "value_per_capex", "capex", "wells")) row.put(k, v.get(k));
+            });
             return row;
         }).toList());
     }
@@ -442,7 +456,11 @@ final class Api {
             target = Row.of("lon", lon, "lat", lat, "hc_type", q.str("fluid"), "name", null, "oe", q.has("oe") ? q.num("oe") : Double.NaN);
         }
         var around = target;
+        var deck = Value.deck(q.get("deck"));
+        int year = today().getYear();
         var hosts = Tieback.hosts(target, shelf.hosts(), trends(warnings), radius);
+        for (var h : hosts) h.putAll(Value.of(around, h, deck, year));
+        for (var h : hosts) h.put("swings", Value.swings(around, h, deck, year));
         var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, 25)).map(d -> new Row(d).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
         // A discovery is compared on what SODIR publishes for it: size, fluid and place.
         List<Row> alike = List.of();
@@ -450,7 +468,7 @@ final class Api {
             var like = Row.of("recoverable_oe", target.num("oe"), "hc_type", target.str("hc_type"), "lon", target.get("lon"), "lat", target.get("lat"));
             if (target.has("oe") || target.has("hc_type")) alike = Analogues.rank(like, placed(warnings), Map.of("size", 3, "fluid", 3, "distance", 1)).stream().filter(r -> r.num("match") >= .5).limit(8).toList();
         } catch (Unavailable e) { warnings.add("Similar fields are left out. " + e.getMessage()); }
-        return Row.of("warnings", warnings.stream().distinct().toList(), "target", target, "radius", radius, "system", Tieback.system(target.str("hc_type")), "hosts", hosts, "nearby", near, "alike", alike, "outlines", outlines(target, radius * 1.15));
+        return Row.of("warnings", warnings.stream().distinct().toList(), "deck", deck, "asks", Value.DECK, "published", Value.published(deck, year), "year", year, "target", target, "radius", radius, "system", Tieback.system(target.str("hc_type")), "hosts", hosts, "nearby", near, "alike", alike, "outlines", outlines(target, radius * 1.15));
     }
 
     private List<Row> outlines(Row target, double radius) {
