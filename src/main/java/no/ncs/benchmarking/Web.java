@@ -6,6 +6,7 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,11 +21,27 @@ class Web {
         .connectTimeout(Duration.ofSeconds(20)).followRedirects(HttpClient.Redirect.NORMAL)
         .executor(Executors.newVirtualThreadPerTaskExecutor()).build();
 
+    /** Public services drop the odd request, so a quick failure gets one more try. A timeout or a client error (4xx) does not. */
     byte[] get(String url, int seconds) throws IOException {
+        try {
+            return once(url, seconds);
+        } catch (HttpTimeoutException | Refused e) {
+            throw e;
+        } catch (IOException e) {
+            if (Thread.currentThread().isInterrupted()) throw e;
+            try { Thread.sleep(1000); } catch (InterruptedException stop) { Thread.currentThread().interrupt(); throw e; }
+            return once(url, seconds);
+        }
+    }
+
+    private static final class Refused extends IOException { Refused(int status) { super("HTTP " + status); } }
+
+    private byte[] once(String url, int seconds) throws IOException {
         try {
             var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(seconds))
                 .header("User-Agent", "ncs-benchmarking/1.0").GET().build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+            if (response.statusCode() / 100 == 4) throw new Refused(response.statusCode());
             if (response.statusCode() != 200) throw new IOException("HTTP " + response.statusCode());
             return response.body();
         } catch (InterruptedException e) {

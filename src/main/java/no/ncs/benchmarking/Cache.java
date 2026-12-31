@@ -37,6 +37,7 @@ final class Cache {
                     return (T) slot.value;
                 } catch (Unavailable e) {
                     slot.failure = e.getMessage();
+                    if (e.getCause() != null) System.err.println("Could not load " + key + ": " + e.getCause());
                     slot.retryAfter = Instant.now().plusSeconds(60);
                 }
             }
