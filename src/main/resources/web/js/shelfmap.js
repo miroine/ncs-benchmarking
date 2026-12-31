@@ -31,7 +31,7 @@ export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [],
       const step = radius <= 25 ? 5 : radius <= 60 ? 20 : 50;
       for (let d = step; d <= radius; d += step) {
         g.append("circle").attr("cx", c[0]).attr("cy", c[1]).attr("r", km(d)).attr("fill", "none").style("stroke", "var(--line)").attr("stroke-dasharray", "2 5");
-        g.append("text").attr("x", c[0] + 4).attr("y", c[1] - km(d) - 4).text(`${d} km`);
+        label(c[0] + 4, c[1] - km(d) - 4, `${d} km`, { anchor: "start", color: SOFT, force: true });
       }
       if (!view.hidden("Field")) outlines.filter((o) => o.name !== target.name).forEach((o) => shape(o, "var(--s1)", .14, 1));
       const open = view.hidden("Open discovery") ? [] : nearby;

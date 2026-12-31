@@ -278,7 +278,7 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
     --s1: #257de0; --s2: #00a383; --s3: #7a5be8; --s4: #d9417f; --s5: #6f8f12; --s6: #0f86ad; --s0: #7f8bb5; color-scheme: light; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .top, .sub, .filters, .controls, .sheettools, .actions, .back, .act, .plain, .how { display: none !important; }
-  body { padding: 0; } main { padding: 0; } .panel, figure, .hosts li, tr { break-inside: avoid; } .scroll { max-height: none; overflow: visible; }
+  body { padding: 0; } main { padding: 0; } .panel, figure, .hosts li, tr { break-inside: avoid; } .table > header, thead { break-after: avoid; } .table:has(tr:nth-child(-n+12):last-child) { break-inside: avoid; } .scroll { max-height: none; overflow: visible; }
   body:has(.sheet) > .demo, body:has(.sheet) > footer, main:has(.sheet) > h1, main:has(.sheet) .note { display: none; }
   .sheet { zoom: 1; padding: 0; } .fit { overflow: visible; }
 }

@@ -5,7 +5,7 @@ import { go } from "./app.js";
 
 const d3 = window.d3;
 const TRAITS = [["size", "Size", (r) => smart(r.recoverable_oe)], ["fluid", "Phase", (r) => (r.hc_type ? title(r.hc_type).replace(/\/(\p{L})/gu, (_, c) => "/" + c.toLowerCase()) : null)], ["geology", "Reservoir", (r) => r.formations_text || r.groups_text || null], ["depth", "Depth", (r) => (isNumber(r.depth_mid_m) ? fmt(r.depth_mid_m) + " m" : null)],
-  ["drainage", "Drainage", (r) => (r.drainage_strategy === "Not stated" ? null : r.drainage_strategy)], ["water", "Water depth", (r) => (isNumber(r.water_depth_m) ? fmt(r.water_depth_m) + " m" : null)], ["development", "Concept", (r) => r.main_concept], ["distance", "Distance", (r) => (isNumber(r.km) ? fmt(r.km) + " km" : null)]];
+  ["drainage", "Drainage", (r) => (r.drainage_strategy === "Not stated" ? null : r.drainage_strategy)], ["water", "Water depth", (r) => (isNumber(r.water_depth_m) ? fmt(r.water_depth_m) + " m" : null)], ["development", "Concept", (r) => r.concept_text], ["distance", "Distance", (r) => (isNumber(r.km) ? fmt(r.km) + " km" : null)]];
 export const OUTCOMES = [["rf_oil", "Oil recovery factor", pct], ["rf_gas", "Gas recovery factor", pct], ["peak_offtake_pct", "Peak offtake, % of recoverable a year", (v) => fmt(v, 1)], ["years_to_peak", "Years to peak", (v) => fmt(v)], ["producers_drilled", "Producers drilled", (v) => fmt(v)], ["reserves_per_producer", "Recoverable per producer, million Sm³ o.e.", smart], ["injector_producer_ratio", "Injectors per producer", smart], ["cum_water_cut", "Lifetime water cut", pct]];
 const choice = { weights: {}, count: 10 };
 
@@ -38,7 +38,7 @@ export function analogues(d) {
       el("h2", {}, "What they achieved"), outcomeTable(d.name, outcomes(t, top)),
       how("Each trait scores from 0 to 1. The match is their weighted average. A trait another field lacks counts as no match, and fields with less than half of the weight compared are left out.",
         "Size: 1 at the same recoverable volume, 0 at ten times more or less. Phase: share of oil, gas and condensate in common. Depth reaches 0 at 1,500 m difference, water depth at 250 m, distance at 200 km.",
-        "Reservoir: 1 for a shared formation, 0.7 for a shared group, 0.4 for the same age and lithology. Concept: 1 for the same concept, 0.5 for the same development type.",
+        "Reservoir: 1 for a shared formation, 0.7 for a shared group, 0.4 for the same age and lithology. Drainage and concept: the share of injected fluids or facility types that both fields have, so WAG scores 0.67 against water and gas injection.",
         "Reservoir, depth, drainage and concept are read from SODIR's descriptions by fixed rules. Check them before relying on a match.", "A difference in outcome is a question to ask, not proof that a field can do better.")];
   }, { keep: true });
   load();

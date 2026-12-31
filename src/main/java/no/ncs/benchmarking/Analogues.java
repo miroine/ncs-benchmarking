@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeSet;
 
@@ -58,11 +59,30 @@ final class Analogues {
             case "fluid" -> fluids(a).isEmpty() || fluids(b).isEmpty() ? Double.NaN : shared(new HashSet<>(fluids(a)), new HashSet<>(fluids(b)));
             case "geology" -> geology(a, b);
             case "depth" -> near(a.num("depth_mid_m"), b.num("depth_mid_m"), 1500);
-            case "drainage" -> stated(a) && stated(b) ? a.str("drainage_strategy").equals(b.str("drainage_strategy")) ? 1 : 0 : Double.NaN;
+            case "drainage" -> stated(a) && stated(b) ? shared(drives(a), drives(b)) : Double.NaN;
             case "water" -> near(middle(a, "water_depth_min_m", "water_depth_max_m"), middle(b, "water_depth_min_m", "water_depth_max_m"), 250);
-            case "development" -> a.str("main_concept") == null || b.str("main_concept") == null ? Double.NaN : a.str("main_concept").equals(b.str("main_concept")) ? 1 : a.str("development_type") != null && a.str("development_type").equals(b.str("development_type")) ? .5 : 0;
+            case "development" -> concepts(a).isEmpty() || concepts(b).isEmpty() ? Double.NaN : shared(concepts(a), concepts(b));
             case "distance" -> near(0, Shelf.km(a, b), 200);
             default -> throw new IllegalArgumentException("Unknown trait.");
+        };
+    }
+
+    /** How a field is built. Its power source and staffing are not part of the comparison. */
+    private static Set<String> concepts(Row m) {
+        var out = new java.util.LinkedHashSet<String>(m.list("concept"));
+        out.removeAll(List.of("Unmanned", "Power from shore", "Onshore processing"));
+        return out;
+    }
+
+    /** What pushes the oil or gas out, so that WAG counts as close to water and gas injection. */
+    private static Set<String> drives(Row m) {
+        var s = m.str("drainage_strategy");
+        return switch (s) {
+            case "WAG" -> Set.of("water", "gas", "alternating");
+            case "Water & gas injection" -> Set.of("water", "gas");
+            case "Water injection" -> Set.of("water");
+            case "Gas injection" -> Set.of("gas");
+            default -> Set.of(s);
         };
     }
 
@@ -109,6 +129,6 @@ final class Analogues {
         var out = new Row();
         for (var c : List.of("hc_type", "status", "operator", "area", "recoverable_oe", "depth_mid_m", "formations_text", "groups_text", "main_concept", "drainage_strategy", "start_year", "peak_year", "rf_oil", "rf_gas", "rf_oe", "peak_offtake_pct",
             "years_to_peak", "producers_drilled", "reserves_per_producer", "injector_producer_ratio", "cum_water_cut", "produced_share_oe", "lon", "lat")) out.put(c, m.get(c));
-        return out.with("water_depth_m", middle(m, "water_depth_min_m", "water_depth_max_m"));
+        return out.with("concept_text", String.join(", ", concepts(m).stream().toList())).with("water_depth_m", middle(m, "water_depth_min_m", "water_depth_max_m"));
     }
 }

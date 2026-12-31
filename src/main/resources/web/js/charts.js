@@ -386,7 +386,7 @@ export function scatter({ rows, x, y, size, cat, name, focus, info = () => [], l
     draw(svg, w, h, view) {
       const visible = list.filter((r) => focus(r) || !cat || !view.hidden(cat.name?.(r) ?? cat.key?.(r), cat.color(r)));
       const m = { l: 54, r: 16, t: 28, b: 44 };
-      const sx = (x.log ? d3.scaleLog() : d3.scaleLinear()).domain(x.domain ?? extent(list.map((r) => r[x.key]), x.log)).range([m.l, w - m.r]);
+      const sx = (x.log ? d3.scaleLog() : x.root ? d3.scaleSqrt() : d3.scaleLinear()).domain(x.domain ?? extent(list.map((r) => r[x.key]), x.log)).range([m.l, w - m.r]);
       const sy = (y.log ? d3.scaleLog() : d3.scaleLinear()).domain(y.domain ?? extent(list.map((r) => r[y.key]), y.log)).range(y.flip ? [m.t, h - m.b] : [h - m.b, m.t]);
       if (!x.log && !x.domain) sx.nice(); if (!y.log && !y.domain) sy.nice();
       yAxis(svg, sy, m.l, w - m.r, y);
@@ -407,12 +407,15 @@ export function scatter({ rows, x, y, size, cat, name, focus, info = () => [], l
         .on("pointermove", (e, r) => showTip(e, [name(r), `${x.label}: ${(x.say ?? smart)(r[x.key])}`, `${y.label}: ${(y.say ?? y.format ?? smart)(r[y.key])}`, ...info(r)])).on("pointerleave", hideTip).on("click", (_, r) => onpick?.(r));
       if (!labels) return;
       // Names only where they do not collide; the field in focus always gets one.
-      const taken = [];
+      // Where all dots are the same small size, a name must not cover a dot either, and may move to its side.
+      const taken = size ? [] : visible.map((r) => [sx(r[x.key]) - 6, sy(r[y.key]) - 6, sx(r[x.key]) + 6, sy(r[y.key]) + 6]), clear = (b) => b[0] >= m.l && b[2] <= w && b[1] >= 14 && !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
       for (const r of [...visible].sort((a, b) => focus(b) - focus(a) || rr(b) - rr(a))) {
-        const t = name(r), px = sx(r[x.key]), py = sy(r[y.key]) - rr(r) - 5, half = t.length * 3.1, box = [px - half, py - 11, px + half, py + 2];
-        if (!focus(r) && (box[0] < m.l || box[2] > w || box[1] < 14 || taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]))) continue;
-        taken.push(box);
-        svg.append("text").attr("class", "label halo").attr("x", px).attr("y", py).attr("text-anchor", px + half > w ? "end" : "middle").style("fill", focus(r) ? FOCUS : null).attr("pointer-events", "none").text(t);
+        const t = name(r), px = sx(r[x.key]), cy = sy(r[y.key]), half = t.length * 3.1, spots = [["middle", px, cy - rr(r) - 5], ...(size ? [] : [["start", px + 10, cy + 4], ["end", px - 10, cy + 4], ["middle", px, cy + rr(r) + 13]])];
+        const box = ([side, tx, ty]) => { const left = side === "middle" ? tx - half : side === "end" ? tx - 2 * half : tx; return [left, ty - 10, left + 2 * half, ty + 2]; };
+        let spot = spots.find((p) => clear(box(p)));
+        if (!spot) { if (!focus(r)) continue; spot = [px + half > w ? "end" : "middle", px, spots[0][2]]; }
+        taken.push(box(spot));
+        svg.append("text").attr("class", "label halo").attr("x", spot[1]).attr("y", spot[2]).attr("text-anchor", spot[0]).style("fill", focus(r) ? FOCUS : null).attr("pointer-events", "none").text(t);
       }
     },
   });
