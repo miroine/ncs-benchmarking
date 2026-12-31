@@ -311,7 +311,7 @@ final class Api {
         if (surface.contains(field)) return "Own platform or floater";
         if (m.list("concept").contains("Subsea tie-back")) return "Subsea tieback";
         var type = m.str("development_type", "Not stated");
-        if (!surface.isEmpty() && (type.startsWith("Subsea") || m.list("concept").contains("Subsea template"))) return "Subsea tieback";
+        if (!surface.isEmpty() && (type.startsWith("Subsea") || m.list("concept").contains("Subsea template") || m.num("subsea_share") > .5)) return "Subsea tieback";
         return type.equals("Not stated") ? type : type.startsWith("Subsea") ? "Subsea, host not stated" : "Own platform or floater";
     }
 
