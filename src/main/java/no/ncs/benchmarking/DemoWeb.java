@@ -14,6 +14,10 @@ final class DemoWeb extends Web {
 
     @Override String arcgis(String service, Map<String, String> q) throws IOException {
         var where = q.getOrDefault("where", "");
+        if (service.equals(Shelf.DISCOVERIES)) return page(rows("ncs_discoveries"));
+        if (service.equals(Shelf.VOLUMES)) return page(rows("ncs_volumes"));
+        if (service.equals(Shelf.FACILITIES)) return page(rows("ncs_facilities"));
+        if (service.equals(Geo.FIELD_LAYER) && where.equals("1=1")) return page(rows("ncs_outlines"));
         if (service.equals(Geo.FIELD_LAYER)) return page(rows("ncs_outlines").stream().filter(f -> where.equals("fldNpdidField=" + ((Row) f.get("attributes")).str("fldNpdidField"))).toList());
         var stats = q.getOrDefault("groupByFieldsForStatistics", "");
         if (stats.endsWith("PERIODMNTH")) return page(rows("duplicates"));

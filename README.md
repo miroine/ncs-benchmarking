@@ -46,14 +46,18 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 | `App.java`, `Api.java` | Web server and the requests the page makes |
 | `Sodir.java`, `Nsta.java`, `Geo.java`, `Web.java`, `Cache.java` | Loading, cleaning and caching SODIR, NSTA and map data |
 | `Extract.java`, `Pressure.java`, `Reservoir.java` | Facts from SODIR descriptions, pressure and temperature, reservoir observations |
+| `Shelf.java`, `Analogues.java`, `Tieback.java` | Positions, discoveries and platforms; field similarity; host screening |
 | `Benchmark.java`, `Investments.java`, `Economics.java`, `Portfolio.java` | The calculations |
-| `web/js/benchmark.js`, `fields.js`, `portfolio.js`, `map.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
+| `web/js/benchmark.js`, `fields.js`, `tieback.js`, `portfolio.js`, `analogues.js`, `brief.js`, `map.js`, `shelfmap.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
 | `web/js/charts.js`, `web/app.css` | Chart library and visual design |
 | `data/` | Curated pressure, temperature and reservoir tables. Edit these to add values |
 
 ## Differences from the Streamlit app
 
 - New in the charts: drag to zoom, select a legend entry to hide it, full screen, PNG and SVG export, 12-month averages, and oil or gas rate against cumulative production.
+- New: the analogue finder (Fields, Analogues). It ranks Norwegian fields on eight traits with weights you set, and can send the closest ones to Benchmark as the peer group.
+- New: tieback screening. It lists discoveries SODIR shows without a development decision and ranks processing platforms by distance, room and reserves left. Room compares the host field's latest full year with its best year. It is a hint, not a capacity.
+- New: a one-page A4 field brief (Fields, Brief) to print or save as PDF.
 - New on the map: every layer SODIR publishes in FactMaps, with sets, search, order, opacity and symbols, and a click on the map to see what is there.
 - New: the aurora overview of the shelf, the Field position view, links you can share for a field and section, and a demo mode.
 - Charts with two vertical axes are now separate charts. Investment and tax are drawn below the line in the cash-flow chart.

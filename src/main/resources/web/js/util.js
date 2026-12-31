@@ -1,6 +1,6 @@
 /** Shared state, server calls, formatting and small interface pieces. */
 
-export const state = { space: "benchmark", db: "NCS", field: null, section: "overview", bm: null, pf: null, econ: null, files: {}, scenarios: {}, meta: {} };
+export const state = { space: "benchmark", db: "NCS", field: null, section: "overview", target: null, bm: null, pf: null, econ: null, files: {}, scenarios: {}, meta: {} };
 
 export function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -66,17 +66,18 @@ export const facts = (rows) => el("table", { class: "facts" }, el("tbody", {}, r
 export const tags = (list, main) => (list?.length ? list.map((t) => el("span", { class: t === main ? "tag main" : "tag" }, t)) : "—");
 
 const NAMES = { rf_initial_text: "Initial (text)", rf_expected_text: "Expected (text)", depth_mid_m: "Depth m", pt_confidence: "Confidence", pt_source: "Source", hpht_label: "HPHT", included_in_selected_profile: "Included", exclusion_reason: "Reason if not", years_on: "Year", pct: "% a year", formations_text: "Formations", groups_text: "Groups", concept_text: "Concept", main_age: "Age", main_lithology: "Lithology", source_url: "Source", value_min: "Value", value_max: "To",  fldName: "Field", field_name: "Field", hc_type: "Phase", drainage_strategy: "Drainage", inplace_oe: "In place o.e.", recoverable_oe: "Recoverable o.e.", remaining_oe: "Remaining o.e.", cum_oe: "Produced o.e.",
-  rf_oil: "RF oil", rf_gas: "RF gas", rf_oe: "RF o.e.", oe: "o.e.", ngl: "NGL", gor: "GOR", n: "Fields", p10: "P10", p50: "P50", p90: "P90", capex_nok_boe: "CAPEX NOK/boe", company_name: "Company", company: "Shelf", pressure_bar: "Pressure bar", temperature_c: "Temperature °C" };
+  rf_oil: "RF oil", rf_gas: "RF gas", rf_oe: "RF o.e.", oe: "o.e.", ngl: "NGL", gor: "GOR", n: "Fields", p10: "P10", p50: "P50", p90: "P90", capex_nok_boe: "CAPEX NOK/boe", company_name: "Company", company: "Shelf", km: "Distance km", host_km: "Platform km", host: "Nearest host", oe_share: "o.e. share", room: "Room", years_left: "Years left", water_depth_m: "Water depth m", resource_class: "Resource class", main_concept: "Concept", startup: "Start-up", last_year: "Latest full year", status: "Status", match: "Match", score: "Score", pressure_bar: "Pressure bar", temperature_c: "Temperature °C" };
 export const heading = (c) => NAMES[c] || (c.startsWith("wlb") ? c.slice(3).replace(/([a-z])([A-Z])/g, "$1 $2") : (c[0].toUpperCase() + c.slice(1)).replaceAll("_", " ").replace(/\bmnok\b/, "MNOK").replace(/\bmboe\b/, "million boe").replace(/\bmmbbl\b/, "million bbl").replace(/\bpct\b/, "%"));
 
 /** Sortable table. Percent columns are passed in `percent`; the highlighted row carries the focus colour. */
-export function table(name, rows, { columns, percent = [], on, limit = 150, csv = rows } = {}) {
+export function table(name, rows, { columns, percent = [], on, limit = 150, csv = rows, cells = {} } = {}) {
   if (!rows?.length) return el("p", { class: "empty" }, `${name}: nothing to show.`);
   columns ||= [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const numeric = new Set(columns.filter((c) => rows.some((r) => isNumber(r[c])) && rows.every((r) => r[c] === null || r[c] === undefined || isNumber(r[c]))));
   const whole = new Set([...numeric].filter((c) => rows.every((r) => !isNumber(r[c]) || Number.isInteger(r[c]))));
   const year = (c) => /year$|^year/i.test(c) && !/years|per/.test(c);
   const show = (r, c) => {
+    if (cells[c]) return cells[c](r);
     const v = r[c];
     if (v === null || v === undefined || v === "") return "—";
     if (percent.includes(c)) return pct(v);

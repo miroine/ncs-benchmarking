@@ -7,7 +7,7 @@ const COLOURS = { hc_type: "Hydrocarbon phase", drainage_strategy: "Drainage str
 const BASES = { absolute: "Annual volume", per_well: "Per producing well", pct_recoverable: "% of recoverable", pct_inplace: "% of in place" };
 const PRODUCTS = { oe: "Oil equivalent", oil: "Oil", gas: "Gas" };
 const TABS = [["profiles", "Production profiles"], ["position", "Field position"], ["intensity", "Reserve intensity"], ["recovery", "Recovery factor"], ["wells", "Wells"], ["ratios", "GOR and water cut"], ["curve", "Type curve"], ["pt", "Pressure and temperature"], ["cost", "Investment cost"], ["table", "Peer table"]];
-const START = () => ({ tab: "profiles", countries: ["NCS", "UKCS"], product: "oe", basis: "absolute", threshold: .05, x: "years_on", colour: "hc_type", filters: { min_years: 3, include_missing: true }, each: true, log: false, rf: "oil", active: false, ratio: "water_cut",
+export const START = () => ({ tab: "profiles", countries: ["NCS", "UKCS"], product: "oe", basis: "absolute", threshold: .05, x: "years_on", colour: "hc_type", filters: { min_years: 3, include_missing: true }, each: true, log: false, rf: "oil", active: false, ratio: "water_cut",
   own: { recoverable: 50, inplace: null, start: null, statistic: "p50", rescale: true }, cost: { currency: "NOK", fx: 10, inflation: false, metric: "per_recoverable_boe", history: "investment_million" } });
 
 const request = (b) => ({ countries: b.countries, product: b.product, basis: b.basis, threshold: b.threshold, filters: b.filters, ptUpload: state.files.pt, own: { ...b.own, profile: state.files.profile } });
@@ -34,6 +34,8 @@ export function benchmarkView(main) {
     select("Colour by", Object.entries(COLOURS), b.colour, set("colour", false)),
     select("Production starts at", [[0, "First production"], [.05, "5% of peak"], [.1, "10% of peak"], [.25, "25% of peak"]], b.threshold, set("threshold"))));
 
+  if (b.filters.fields) settings.append(el("div", { class: "note" }, `Comparing ${fieldLabel(b.like)} with its ${b.filters.fields.length - 1} closest analogues. `, el("button", { type: "button", class: "plain", onclick: () => { b.countries = START().countries; b.filters = START().filters; benchmarkView(main); } }, "Back to all fields")));
+
   function top() {
     const text = document.getElementById("insight"), inside = data.peers.some((p) => p.fldName === focusKey());
     text.textContent = data.insight + (inside ? "" : ` ${fieldLabel(state.field)} is outside this peer group, so it is not highlighted.`);
@@ -51,7 +53,7 @@ export function benchmarkView(main) {
       check("Keep fields with no reported volumes", f.include_missing, put("include_missing"))),
       el("div", { class: "row" }, el("button", { type: "button", class: "plain", onclick: () => { b.filters = START().filters; benchmarkView(main); } }, "Reset filters"))));
   }
-  const summary = () => `Peer group: ${data.peers.length} fields, ${new Set(data.profiles.map((p) => p.fldName)).size} with this measure`;
+  const summary = () => `${b.filters.fields ? `Closest analogues of ${fieldLabel(b.like)}` : "Peer group"}: ${data.peers.length} fields, ${new Set(data.profiles.map((p) => p.fldName)).size} with this measure`;
   const pick = (key) => { const [db, ...rest] = key.split("::"); go({ db, field: rest.join("::") }); };
 
   function content() {

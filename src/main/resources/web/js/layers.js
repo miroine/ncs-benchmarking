@@ -144,10 +144,10 @@ export function sodirLayers(L, map, panel, catalogue, db, status) {
       const found = await api("identify", { lon: latlng.lng, lat: latlng.lat, bounds: [box.getWest(), box.getSouth(), box.getEast(), box.getNorth()], size: [size.x, size.y], layers: live.map((i) => i.id) });
       content = found.hits.length ? el("div", { class: "hits" }, found.hits.map((h, i) => el("details", { open: i === 0 }, el("summary", {}, el("strong", {}, h.name), el("span", {}, h.layer)),
         el("dl", {}, h.facts.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))),
-        el("p", {}, h.field ? el("button", { type: "button", onclick: () => go({ db: "NCS", field: h.name, section: "overview" }) }, "Open this field") : null, h.page ? link(h.page, "SODIR fact page") : null))),
+        el("p", {}, h.field ? el("button", { type: "button", onclick: () => go({ db: "NCS", field: h.name, section: "overview" }) }, "Open this field") : null, /\/discovery\//.test(h.page) ? el("button", { type: "button", onclick: () => go({ space: "tieback", target: h.page.split("/").at(-1) }) }, "Screen a tieback") : null, h.page ? link(h.page, "SODIR fact page") : null))),
         found.more ? el("p", {}, `${fmt(found.more)} more here. Zoom in or remove a layer to narrow it down.`) : null)
         : el("p", {}, "None of the layers on the map has anything here.");
     } catch (error) { content = el("p", {}, error.message); }
-    if (turn === asked) popup.setContent(content);
+    if (turn === asked) popup.setContent(el("div", {}, content, el("p", { class: "hits" }, el("button", { type: "button", class: "quietly", onclick: () => go({ space: "tieback", target: `${latlng.lng.toFixed(4)},${latlng.lat.toFixed(4)}` }) }, "Screen a tieback from this point"))));
   });
 }

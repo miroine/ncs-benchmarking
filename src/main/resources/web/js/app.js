@@ -2,9 +2,10 @@ import { state, el, api, title, note } from "./util.js";
 import { fieldsView } from "./fields.js";
 import { benchmarkView } from "./benchmark.js";
 import { portfolioView } from "./portfolio.js";
+import { tiebackView } from "./tieback.js";
 
 const main = document.getElementById("main"), input = document.getElementById("field"), list = document.getElementById("field-list");
-const VIEWS = { benchmark: benchmarkView, fields: fieldsView, portfolio: portfolioView };
+const VIEWS = { benchmark: benchmarkView, fields: fieldsView, portfolio: portfolioView, tieback: tiebackView };
 const remember = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage blocked: the choice lasts for this page only */ } };
 const recall = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
 let names = [], loadedDb = null;
@@ -13,6 +14,7 @@ const address = () => ({
   benchmark: `#/benchmark/${state.db}/${encodeURIComponent(state.field ?? "")}`,
   fields: `#/fields/${state.db}/${encodeURIComponent(state.field ?? "")}/${state.section}`,
   portfolio: "#/portfolio",
+  tieback: "#/tieback" + (state.target ? "/" + state.target : ""),
 })[state.space];
 
 /** Everything that depends on one field is dropped when the field changes; benchmark and portfolio settings stay. */
@@ -35,13 +37,15 @@ async function route() {
   const mine = ++turn;
   const [, space = "benchmark", db, field, section] = location.hash.split("/");
   state.space = VIEWS[space] ? space : "benchmark";
+  const fielded = ["benchmark", "fields"].includes(state.space);
+  if (state.space === "tieback") state.target = /^\d+$|^-?[\d.]+,-?[\d.]+$/.test(decodeURIComponent(db ?? "")) ? decodeURIComponent(db) : null;
   if (["NCS", "UKCS"].includes(db)) state.db = db;
   if (field) state.field = decodeURIComponent(field);
   if (state.space === "fields") state.section = section || "overview";
   document.querySelectorAll("[data-space]").forEach((a) => (a.dataset.space === state.space ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   document.querySelectorAll("[data-db]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.db === state.db)));
-  document.querySelector(".picker").hidden = state.space === "portfolio";
-  if (state.space !== "portfolio") {
+  document.querySelector(".picker").hidden = !fielded;
+  if (fielded) {
     try {
       if (loadedDb !== state.db) main.replaceChildren(el("div", { class: "loading", role: "status" }, "Loading the field list."));
       await names_(state.db);
@@ -54,7 +58,7 @@ async function route() {
       if (state.space === "fields") { main.replaceChildren(el("h1", {}, "Field list unavailable"), note(error.message, "error"), el("button", { type: "button", class: "act", onclick: route }, "Try again")); return; }
     }
   }
-  document.title = (state.space === "portfolio" ? "Portfolio" : state.space === "fields" ? title(state.field) : "Benchmark") + " | ncs-benchmarking";
+  document.title = (state.space === "portfolio" ? "Portfolio" : state.space === "tieback" ? "Tieback" : state.space === "fields" ? title(state.field) : "Benchmark") + " | ncs-benchmarking";
   VIEWS[state.space](main);
 }
 
@@ -95,7 +99,7 @@ document.getElementById("refresh").addEventListener("click", async (e) => {
   e.target.disabled = true;
   try { await api("refresh"); loadedDb = null; await route(); } catch (error) { main.prepend(note(error.message, "error")); } finally { e.target.disabled = false; }
 });
-document.querySelectorAll("[data-space]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); scrollTo(0, 0); go({ space: a.dataset.space }); }));
+document.querySelectorAll("[data-space]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); scrollTo(0, 0); go({ space: a.dataset.space, target: null }); }));
 addEventListener("hashchange", route);
 api("meta").then((m) => { state.meta = m; document.getElementById("demo").hidden = !m.demo; }).catch(() => {});
 route();

@@ -115,6 +115,7 @@ public final class SelfTest {
             for (int i = 0; i < Math.min(want.size(), actual.size()); i++) for (var c : List.of("parameter", "value_min", "value_max", "unit", "reservoir", "quality", "dataset", "well", "source_url")) value("reservoir", field + " " + c, want.get(i).get(c), actual.get(i).get(c));
         });
         geodesy();
+        screening();
         imports();
 
         checked.forEach((name, n) -> System.out.printf("%-20s %,8d values compared%n", name, n));
@@ -147,6 +148,33 @@ public final class SelfTest {
             {"value":"OSEBERG","attributes":{"OBJECTID":"26","Field name":"OSEBERG","Discovery year.":"1979","Date granted":"4/6/1979","NPDID field":"43625","Owner":"Null",
             "Fact page":"https://factpages.sodir.no/field/pageview/all/43625","SHAPE.STArea()":"0.02"}}"""), "Field by status");
         check("maps", "identify " + hit, hit.get("facts").equals(List.of(List.of("Discovery year", "1979"), List.of("Date granted", "1979-04-06"))) && hit.get("field").equals(true) && hit.str("page").endsWith("43625"));
+    }
+
+    private static boolean close(double a, double b) { return Math.abs(a - b) < 1e-9; }
+
+    /** Hand-worked cases for the analogue ranking and the tieback screening, which the original application did not have. */
+    private static void screening() {
+        check("screening", "one degree of latitude", Math.abs(Shelf.km(Row.of("lon", 2.0, "lat", 60.0), Row.of("lon", 2.0, "lat", 61.0)) - 111.195) < .01);
+        var square = Shelf.place(Row.of("rings", List.of(List.of(List.of(2.0, 60.0), List.of(2.0, 61.0), List.of(4.0, 61.0), List.of(4.0, 60.0), List.of(2.0, 60.0)))));
+        check("screening", "centre " + square, close(square.num("lon"), 3) && close(square.num("lat"), 60.5));
+        Row a = Row.of("recoverable_oe", 100.0, "hc_type", "OIL/GAS", "depth_mid_m", 2500.0, "formations", List.of("Ness"), "groups", List.of("Brent"), "lon", 2.0, "lat", 60.0),
+            b = Row.of("recoverable_oe", 10.0, "hc_type", "OIL", "depth_mid_m", 3250.0, "formations", List.of("Etive"), "groups", List.of("Brent"), "lon", 2.0, "lat", 60.0);
+        check("screening", "size", close(Analogues.score("size", a, b), 0) && close(Analogues.score("size", a, a), 1));
+        check("screening", "fluid", close(Analogues.score("fluid", a, b), .5));
+        check("screening", "depth", close(Analogues.score("depth", a, b), .5));
+        check("screening", "geology", close(Analogues.score("geology", a, b), .7));
+        check("screening", "unknown trait", Double.isNaN(Analogues.score("water", a, b)) && Double.isNaN(Analogues.score("drainage", a, b)));
+        var ranked = Analogues.rank(a, Map.of("B", b, "EMPTY", Row.of("hc_type", "OIL/GAS")), Map.of("size", 1, "fluid", 1, "depth", 1, "geology", 1));
+        check("screening", "match " + ranked, ranked.size() == 1 && close(ranked.getFirst().num("match"), 1.7 / 4));
+        var years = List.of(Row.of("year", 2023, "oe", 10.0, "oil", 8.0, "gas", 2.0, "water", 1.0), Row.of("year", 2024, "oe", 6.0, "oil", 3.0, "gas", 3.0, "water", 9.0), Row.of("year", 2025, "oe", 5.0, "oil", 2.0, "gas", 1.5, "water", 4.0), Row.of("year", 2026, "oe", 99.0));
+        var trend = Tieback.trend(years, 20, 2026);
+        check("screening", "trend " + trend, close(trend.num("gas_share"), .5) && close(trend.num("liquids_share"), .5) && close(trend.num("oe_share"), .5) && close(trend.num("years_left"), 4));
+        check("screening", "stopped field", !Tieback.trend(years.subList(0, 1), 20, 2026).has("oe_share"));
+        var near = Row.of("facility", "A", "field", "F", "operator", "X", "lon", 2.0, "lat", 60.1);
+        var hosts = Tieback.hosts(new Row(a).with("operator", "X"), List.of(near, new Row(near).with("facility", "B").with("lat", 60.05), new Row(near).with("facility", "FAR").with("lat", 65.0)), Map.of("F", trend), 50);
+        check("screening", "hosts " + hosts, hosts.size() == 1 && hosts.getFirst().str("facility").equals("B") && hosts.getFirst().list("facilities").equals(List.of("A")) && Boolean.TRUE.equals(hosts.getFirst().get("same_operator"))
+            && close(hosts.getFirst().num("score"), .4 * (1 - hosts.getFirst().num("km") / 50) + .35 * .5 + .25 * .4));
+        check("screening", "open discoveries", Tieback.open(Row.of("status", "Production not evaluated"), false) && !Tieback.open(Row.of("status", "Production not evaluated", "part_of", "Other"), false) && !Tieback.open(Row.of("status", "Production is unlikely"), false) && Tieback.open(Row.of("status", "Production is unlikely"), true));
     }
 
     private static void imports() {

@@ -1,9 +1,11 @@
 import { state, el, api, fmt, pct, smart, title, isNumber, into, note, warnings, how, table, select, numberInput, check, segment, tabs, upload, csvButton, kpis, facts, tags, link, saveCsv } from "./util.js";
 import { lines, gaps, bars, ranking, volumeBar, SERIES, FOCUS, INK, OTHER } from "./charts.js";
 import { mapSection } from "./map.js";
+import { analogues } from "./analogues.js";
+import { brief } from "./brief.js";
 import { go } from "./app.js";
 
-const SECTIONS = [["overview", "Overview"], ["production", "Production"], ["wells", "Wells and reservoir"], ["reserves", "Reserves"], ["investments", "Investments"], ["economics", "Economics"], ["map", "Map"], ["data", "Data quality"]];
+const SECTIONS = [["overview", "Overview"], ["brief", "Brief"], ["analogues", "Analogues"], ["production", "Production"], ["wells", "Wells and reservoir"], ["reserves", "Reserves"], ["investments", "Investments"], ["economics", "Economics"], ["map", "Map"], ["data", "Data quality"]];
 const UK = ["overview", "production", "wells", "map", "data"];
 const range = (a, b, unit = "m") => (!isNumber(a) ? null : a === b || !isNumber(b) ? `${fmt(a)} ${unit}` : `${fmt(a)} to ${fmt(b)} ${unit}`);
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -93,7 +95,7 @@ const ncsSections = {
         el("section", { class: "panel" }, el("h3", {}, "Wells"), facts([["Producers", `${fmt(m.producers_drilled)} drilled, ${fmt(m.producers_active)} active`], ["Injectors", `${fmt(m.injectors_drilled)} drilled, ${fmt(m.injectors_active)} active`], ["Injectors per producer", smart(m.injector_producer_ratio)], ["Observation wells", fmt(m.observation_wells)], ["Subsea share", pct(m.subsea_share)], ["Multilateral share", pct(m.multilateral_share)], ["Stated in the text", stated || null]])),
         el("section", { class: "panel" }, el("h3", {}, "Volumes"), facts([["In place", [`${smart(m.inplace_oe)} million Sm³ o.e.`, el("br"), el("small", {}, `Oil ${smart(m.inplace_oil)} million Sm³, gas ${smart(m.inplace_gas)} billion Sm³`)]], ["Recoverable", `${smart(m.recoverable_oe)} million Sm³ o.e.`], ["Remaining", `${smart(m.remaining_oe)} million Sm³ o.e.`],
           ["Recovery factor", [`Oil ${pct(m.rf_oil)}, gas ${pct(m.rf_gas)}, o.e. ${pct(m.rf_oe)}`, isNumber(f.rf_expected_text) ? el("small", {}, ` (expected ${pct(f.rf_expected_text)} in the text)`) : null]], ["Recoverable per producer", `${smart(m.reserves_per_producer)} million Sm³ o.e.`], ["Peak offtake", `${fmt(m.peak_offtake_pct, 1)}% of recoverable a year`], ["Already produced", `${pct(m.produced_share_oe)} of recoverable`], ["Lifetime water cut", pct(m.cum_water_cut)]]))),
-      el("div", { class: "row" }, el("button", { type: "button", class: "act", onclick: () => go({ space: "benchmark" }) }, "Compare with peers"), d.factmaps ? el("span", { class: "quiet" }, link(d.factmaps, "Open in SODIR FactMaps")) : null),
+      el("div", { class: "row" }, el("button", { type: "button", class: "act", onclick: () => go({ space: "benchmark" }) }, "Compare with peers"), el("button", { type: "button", class: "act off", onclick: () => go({ section: "analogues" }) }, "Find analogues"), el("button", { type: "button", class: "act off", onclick: () => go({ section: "brief" }) }, "One-page brief"), d.factmaps ? el("span", { class: "quiet" }, link(d.factmaps, "Open in SODIR FactMaps")) : null),
       el("h2", {}, "SODIR description"), el("div", { class: "grid" }, Object.entries(d.sections).map(([h, t]) => el("article", { class: "panel" }, el("h3", {}, h), t ? t.split("\n").filter((p) => p.trim()).map((p) => el("p", {}, p)) : el("p", { class: "quiet" }, "Not available.")))),
       reservoir(d),
       el("h2", {}, "Payback and shutdown, scenario only"), scenario ? [kpis([["Pre-tax payback", scenario.payback_year ? String(scenario.payback_year) : "Not reached"], ["Last operating year", scenario.cessation_year ? String(scenario.cessation_year) : "Undetermined"], ["Forward NPV after tax", fmt(scenario.forward_valuation.after_tax_npv_mnok), "million NOK"]]), el("p", { class: "quiet" }, `Your last calculation, with history to ${scenario.cutoff}. It does not update by itself.`)] : el("p", {}, "No scenario has been calculated for this field."),
@@ -123,7 +125,7 @@ const ncsSections = {
 
   investments: (d) => [bars({ title: "Annual investment", subtitle: "Nominal million NOK. Not operating cost.", rows: d.investments, keys: [{ key: "nominal_mnok", name: "Investment", color: SERIES[0] }] }), table("Investment", d.investments), el("button", { type: "button", class: "act off", onclick: () => { if (state.bm) state.bm.tab = "cost"; go({ space: "benchmark" }); } }, "Compare cost with peers")],
 
-  economics,
+  economics, analogues, brief,
 
   data: (d) => [ranking({ title: "How much of the picture is covered", subtitle: "Share of Norwegian fields with a value", rows: d.coverage, value: "share", name: (r) => NAMES[r.attribute] ?? r.attribute, color: () => SERIES[0], focus: () => false, format: (v) => pct(v), median: false }),
     el("h2", {}, `What was read from the text for ${title(d.name)}`), el("div", { class: "panel" }, facts(Object.entries(d.fact || {}).map(([k, v]) => [k.replaceAll("_", " "), v === null || v === undefined || (Array.isArray(v) && !v.length) ? "—" : Array.isArray(v) ? v.join(", ") : String(v)]))), el("p", { class: "quiet" }, "The source text is on the Overview tab.")],

@@ -26,6 +26,7 @@ final class Api {
     private final Sodir sodir;
     private final Nsta nsta;
     private final Geo geo;
+    private final Shelf shelf;
     private final boolean demo;
     private final LocalDate fixedToday;
     private final java.util.concurrent.atomic.AtomicLong refreshed = new java.util.concurrent.atomic.AtomicLong();
@@ -37,6 +38,7 @@ final class Api {
         sodir = new Sodir(web, cache);
         nsta = new Nsta(web, cache);
         geo = new Geo(web, cache);
+        shelf = new Shelf(web, cache);
         this.demo = demo;
         this.fixedToday = fixedToday;
     }
@@ -64,6 +66,10 @@ final class Api {
             case "benchmark" -> benchmark(q);
             case "investment" -> investment(q);
             case "portfolio" -> portfolio(q);
+            case "analogues" -> analogues(q);
+            case "discoveries" -> discoveries(q);
+            case "tieback" -> tieback(q);
+            case "surroundings" -> surroundings(q);
             default -> null;
         };
     }
@@ -308,7 +314,8 @@ final class Api {
         if (all.isEmpty()) throw new Unavailable("No peer data is available. " + String.join(" ", warnings));
         var filter = q.get("filters") instanceof Row f ? f : new Row();
         var chosen = new LinkedHashMap<String, Row>();
-        all.forEach((field, m) -> { if (Benchmark.matches(m, filter)) chosen.put(field, m); });
+        var named = filter.list("fields");
+        all.forEach((field, m) -> { if ((named.isEmpty() || named.contains(field)) && Benchmark.matches(m, filter)) chosen.put(field, m); });
         return new Peers(all, chosen, yearly, wells);
     }
 
@@ -372,6 +379,99 @@ final class Api {
         var price = real ? "constant " + base : "nominal";
         for (var rows : List.of(result.summary().values(), result.annual())) for (var r : rows) r.with("currency", currency).with("price_basis", price).with("nok_per_currency_unit", fx).with("reference_year", real ? base : null);
         return Row.of("warnings", warnings, "years", years, "cutoff", cutoff, "suggested", suggested, "price_basis", price, "currency", currency, "summary", keyed(result.summary()), "annual", result.annual());
+    }
+
+    // ------------------------------------------------------------------ analogues and tiebacks
+
+    /** Norwegian fields with everything the comparison uses, their position included. */
+    private Map<String, Row> placed(List<String> warnings) {
+        var overview = sodir.load("overview", warnings);
+        var fields = master(overview, tables(warnings, "reserves", "inplace", "yearly", "wells", "description"), List.of(), .05);
+        Map<Integer, Row> places;
+        try { places = shelf.fields(); } catch (Unavailable e) { warnings.add(e.getMessage() + " Distance is left out."); places = Map.of(); }
+        for (var r : overview) {
+            var where = places.get((int) r.num("fldNpdidField"));
+            var m = fields.get(r.str("fldName"));
+            if (where != null && m != null) m.with("lon", where.get("lon")).with("lat", where.get("lat")).with("rings", where.get("rings"));
+        }
+        return fields;
+    }
+
+    private Object analogues(Row q) {
+        var name = name(q);
+        var warnings = new ArrayList<String>();
+        var fields = new LinkedHashMap<>(placed(warnings));
+        var target = fields.remove(name);
+        if (target == null) throw new IllegalArgumentException("This field is not in the SODIR field list.");
+        var weights = Analogues.chosen(q.get("weights"));
+        var ranked = Analogues.rank(target, fields, weights);
+        return Row.of("warnings", warnings, "name", name, "weights", weights, "target", Analogues.traits(target), "missing", missing(target, weights), "compared", fields.size(), "fields", ranked.stream().limit(30).toList());
+    }
+
+    private static List<String> missing(Row target, Map<String, Integer> weights) { return weights.keySet().stream().filter(t -> weights.get(t) > 0 && Double.isNaN(Analogues.score(t, target, target))).toList(); }
+
+    private Object discoveries(Row q) {
+        var hosts = shelf.hosts();
+        boolean unlikely = Boolean.TRUE.equals(q.get("unlikely"));
+        return Row.of("warnings", List.of(), "discoveries", shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).map(d -> {
+            var row = new Row(d);
+            row.remove("rings");
+            row.putAll(Tieback.closest(d, hosts));
+            return row;
+        }).toList());
+    }
+
+    private Map<String, Row> trends(List<String> warnings) {
+        var remaining = Sodir.latestPerField(sodir.optional("reserves", warnings));
+        var out = new LinkedHashMap<String, Row>();
+        group(sodir.load("yearly", warnings), "fldName").forEach((field, years) -> out.put(field, Tieback.trend(years, remaining.getOrDefault(field, new Row()).num("fldRemainingOE"), today().getYear())));
+        return out;
+    }
+
+    private Object tieback(Row q) {
+        var warnings = new ArrayList<String>();
+        double radius = q.has("radius") ? q.num("radius") : 60;
+        if (!(radius >= 5 && radius <= 200)) throw new IllegalArgumentException("Search between 5 and 200 km.");
+        Row target;
+        if (q.has("id")) {
+            int id = (int) q.num("id");
+            target = shelf.discoveries().stream().filter(d -> d.num("id") == id).findFirst().orElseThrow(() -> new IllegalArgumentException("SODIR does not list this discovery."));
+        } else {
+            double lon = q.num("lon"), lat = q.num("lat");
+            if (!(lon >= -15 && lon <= 45 && lat >= 54 && lat <= 82)) throw new IllegalArgumentException("Choose a point on the Norwegian shelf.");
+            target = Row.of("lon", lon, "lat", lat, "hc_type", q.str("fluid"), "name", null, "oe", q.has("oe") ? q.num("oe") : Double.NaN);
+        }
+        var around = target;
+        var hosts = Tieback.hosts(target, shelf.hosts(), trends(warnings), radius);
+        var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, 25)).map(d -> new Row(d).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
+        // A discovery is compared on what SODIR publishes for it: size, fluid and place.
+        List<Row> alike = List.of();
+        try {
+            var like = Row.of("recoverable_oe", target.num("oe"), "hc_type", target.str("hc_type"), "lon", target.get("lon"), "lat", target.get("lat"));
+            if (target.has("oe") || target.has("hc_type")) alike = Analogues.rank(like, placed(warnings), Map.of("size", 3, "fluid", 3, "distance", 1)).stream().filter(r -> r.num("match") >= .5).limit(8).toList();
+        } catch (Unavailable e) { warnings.add("Similar fields are left out. " + e.getMessage()); }
+        return Row.of("warnings", warnings.stream().distinct().toList(), "target", target, "radius", radius, "system", Tieback.system(target.str("hc_type")), "hosts", hosts, "nearby", near, "alike", alike, "outlines", outlines(target, radius * 1.15));
+    }
+
+    private List<Row> outlines(Row target, double radius) {
+        var names = new LinkedHashMap<Integer, String>();
+        for (var r : sodir.load("overview", null)) if (r.has("fldNpdidField")) names.put((int) r.num("fldNpdidField"), r.str("fldName"));
+        try {
+            return shelf.fields().entrySet().stream().filter(e -> Shelf.km(target, e.getValue()) <= radius).map(e -> new Row(e.getValue()).with("name", names.get(e.getKey()))).toList();
+        } catch (Unavailable e) { return List.of(); }
+    }
+
+    /** For the field brief: outline, neighbours, and open discoveries the field's own platforms could take. */
+    private Object surroundings(Row q) {
+        var name = name(q);
+        var warnings = new ArrayList<String>();
+        var place = shelf.fields().get((int) overviewRow(sodir.load("overview", warnings), name).num("fldNpdidField"));
+        if (place == null) return Row.of("warnings", warnings, "target", null);
+        var hosts = shelf.hosts();
+        var own = hosts.stream().filter(h -> name.equals(h.str("field"))).toList();
+        var near = shelf.discoveries().stream().filter(d -> Tieback.open(d, false)).map(d -> new Row(d).with("km", (own.isEmpty() ? List.of(place) : own).stream().mapToDouble(h -> Shelf.km(d, h)).min().orElse(Double.NaN)))
+            .filter(d -> d.num("km") <= 40).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
+        return Row.of("warnings", warnings, "target", new Row(place).with("name", name), "facilities", own, "nearby", near, "outlines", outlines(place, 60), "trend", trends(warnings).get(name));
     }
 
     // ------------------------------------------------------------------ portfolio
