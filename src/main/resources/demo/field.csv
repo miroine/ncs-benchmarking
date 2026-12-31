@@ -1,0 +1,27 @@
+fldName,cmpLongName,fldCurrentActivitySatus,wlbName,wlbCompletionDate,fldMainArea,fldHcType,fldNpdidField
+KVARTS,Polarlys Resources AS,Producing,99/1-1,01.06.1979,North Sea,OIL/GAS,990001
+FELTSPAT,Skarv & Tind AS,Producing,99/2-1,01.06.2007,Norwegian Sea,OIL/GAS,990002
+GLIMMER,Vestfonn Upstream AS,Producing,99/3-1,01.06.1995,Barents Sea,OIL/GAS,990003
+OLIVIN,Fjellsund Energi AS,Producing,99/4-1,01.06.2007,Norwegian Sea,GAS,990004
+LABRADOR,Vestfonn Upstream AS,Producing,99/5-1,01.06.2001,North Sea,GAS,990005
+THULITT,Fjellsund Energi AS,Shut down,99/6-1,01.06.1968,North Sea,GAS,990006
+PYRITT,Polarlys Resources AS,Producing,99/7-1,01.06.1998,Norwegian Sea,OIL/GAS,990007
+MAGNETITT,Polarlys Resources AS,Shut down,99/8-1,01.06.1973,North Sea,GAS/CONDENSATE,990008
+APATITT,Skarv & Tind AS,Producing,99/9-1,01.06.2001,North Sea,OIL/GAS,990009
+EPIDOT,Skarv & Tind AS,Producing,99/10-1,01.06.2004,Norwegian Sea,OIL/GAS,990010
+TURMALIN,Vestfonn Upstream AS,Producing,99/11-1,01.06.1995,Barents Sea,OIL/GAS,990011
+KORUND,Vestfonn Upstream AS,Producing,99/12-1,01.06.2010,North Sea,OIL/GAS,990012
+ZIRKON,Polarlys Resources AS,Producing,99/13-1,01.06.1973,Barents Sea,OIL/GAS,990013
+TITANITT,Havbris Norge AS,Producing,99/14-1,01.06.2010,Barents Sea,OIL,990014
+AMFIBOL,Nordavind Petroleum AS,Producing,99/15-1,01.06.1990,Barents Sea,OIL/GAS,990015
+PYROKSEN,Fjellsund Energi AS,Producing,99/16-1,01.06.1992,North Sea,OIL/GAS,990016
+KLORITT,Skarv & Tind AS,Producing,99/17-1,01.06.1981,North Sea,OIL,990017
+FLUORITT,Nordavind Petroleum AS,Producing,99/18-1,01.06.2007,Barents Sea,OIL/GAS,990018
+KALSITT,Nordavind Petroleum AS,Producing,99/19-1,01.06.2001,Norwegian Sea,OIL/GAS,990019
+SØLVGLANS,Polarlys Resources AS,Shut down,99/20-1,01.06.1973,Barents Sea,OIL/GAS,990020
+RØDJASPIS,Skarv & Tind AS,Producing,99/21-1,01.06.1995,Norwegian Sea,GAS,990021
+MÅNESTEIN,Skarv & Tind AS,Shut down,99/22-1,01.06.1973,Norwegian Sea,GAS/CONDENSATE,990022
+BLYGLANS,Fjellsund Energi AS,Producing,99/23-1,01.06.1984,Norwegian Sea,OIL,990023
+HEMATITT,Havbris Norge AS,Producing,99/24-1,01.06.1990,North Sea,GAS/CONDENSATE,990024
+SERPENTIN,Fjellsund Energi AS,Shut down,99/25-1,01.06.1968,North Sea,OIL,990025
+ILMENITT,Fjellsund Energi AS,Producing,99/26-1,01.06.1995,North Sea,GAS,990026

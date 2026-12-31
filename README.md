@@ -1,0 +1,70 @@
+# ncs-benchmarking
+
+Benchmark fields on the Norwegian and UK continental shelves: production, recovery, wells, cost, economics and company equity.
+This is a rebuild of [sodir_app](https://github.com/miroine/sodir_app) with a Java backend and a plain HTML, CSS and JavaScript page. It contains no Python and no Streamlit.
+
+## Run it
+
+You need Java 21 or newer.
+
+```
+java -jar dist/ncs-benchmarking.jar
+```
+
+From a fresh git clone, run `./build.sh` once first to create the jar.
+
+Open http://localhost:8080. On Windows you can double-click `run.bat`; on macOS or Linux use `./run.sh`.
+
+| Option | Use |
+|---|---|
+| `--demo` | Invented sample data, no network needed |
+| `--port 9000` | Another port (the `PORT` environment variable also works) |
+| `--host 0.0.0.0` | Let other machines connect. There is no login, so do this only on a network you trust |
+| `--data folder` | Read SODIR tables from CSV files you exported, for example `field.csv` or `field_production_yearly.csv` |
+
+Behind a company proxy, start with `java -Dhttps.proxyHost=proxy.example.com -Dhttps.proxyPort=8080 -jar dist/ncs-benchmarking.jar`.
+
+The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `services-eu1.arcgis.com`. The browser needs `unpkg.com` and the map tile services for the interactive map only; without them the map falls back to a plain outline.
+
+## Host it on Render
+
+`render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. The page has no login: anyone with the address can use it.
+
+## Build and test
+
+```
+./build.sh        # needs only the JDK
+./build.sh test   # also runs the self-test
+```
+
+`pom.xml` is there for Maven and IDEs. The self-test compares the Java calculations with reference results from the original Python code on the same sample data.
+
+## What is where
+
+| Path | Content |
+|---|---|
+| `App.java`, `Api.java` | Web server and the requests the page makes |
+| `Sodir.java`, `Nsta.java`, `Geo.java`, `Web.java`, `Cache.java` | Loading, cleaning and caching SODIR, NSTA and map data |
+| `Extract.java`, `Pressure.java`, `Reservoir.java` | Facts from SODIR descriptions, pressure and temperature, reservoir observations |
+| `Benchmark.java`, `Investments.java`, `Economics.java`, `Portfolio.java` | The calculations |
+| `web/js/benchmark.js`, `fields.js`, `portfolio.js`, `map.js` | One file per workspace, plus the map |
+| `web/js/charts.js`, `web/app.css` | Chart library and visual design |
+| `data/` | Curated pressure, temperature and reservoir tables. Edit these to add values |
+
+## Differences from the Streamlit app
+
+- New in the charts: drag to zoom, select a legend entry to hide it, full screen, PNG and SVG export, 12-month averages, and oil or gas rate against cumulative production.
+- New: the aurora overview of the shelf, the Field position view, links you can share for a field and section, and a demo mode.
+- Charts with two vertical axes are now separate charts. Investment and tax are drawn below the line in the cash-flow chart.
+- Old `.xls` files are not read. Save them as `.xlsx` or `.csv`.
+- Uploads stay in the browser tab and are sent only with calculations that use them. Reloading the page clears them.
+- The map keeps your drawings until you change field or reload. Use Export drawings to save them.
+
+The methods are otherwise unchanged. Each view has a "How this is calculated" section, and the original README documents the full method.
+
+## Technology
+
+Java 21 using only the JDK: virtual threads, `HttpClient`, records, pattern matching and the built-in HTTP server.
+On the page: D3 7.9 (bundled), Leaflet 1.9 and Leaflet.draw (from unpkg), Montserrat and Roboto (bundled, SIL Open Font License).
+
+Screening tool only. Economics are scenarios, not actual profit, tax or official forecasts.

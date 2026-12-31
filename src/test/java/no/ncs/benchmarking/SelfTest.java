@@ -1,0 +1,199 @@
+package no.ncs.benchmarking;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.zip.GZIPInputStream;
+
+/** Compares every calculation with reference results produced by the original Python application on the same data. */
+public final class SelfTest {
+    private static final int YEAR = 2026;
+    private static final LocalDate DAY = LocalDate.of(2026, 12, 31);
+    private static final Map<String, Integer> checked = new TreeMap<>();
+    private static final List<String> failures = new ArrayList<>();
+
+    public static void main(String[] args) throws IOException {
+        Row golden;
+        try (var in = new GZIPInputStream(Files.newInputStream(Path.of(args.length > 0 ? args[0] : "src/test/resources/golden.json.gz")))) {
+            golden = Json.object(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        var cache = new Cache();
+        var web = new DemoWeb();
+        var sodir = new Sodir(web, cache);
+        var nsta = new Nsta(web, cache);
+        List<Row> overview = sodir.load("overview", null), yearly = sodir.load("yearly", null), wells = sodir.load("wells", null), description = sodir.load("description", null);
+        var facts = Extract.table(description);
+        var pt = Pressure.forFields(facts, List.of());
+
+        for (var item : rows(golden.get("corpus"))) {
+            var sections = Extract.SECTIONS.stream().collect(Collectors.toMap(s -> s, s -> item.str("text"), (a, b) -> a, LinkedHashMap::new));
+            compare("text extraction", (Row) item.get("facts"), Extract.facts(sections), "text_length");
+        }
+        Map<String, Row> ncs = Map.of();
+        for (var threshold : List.of("0", "0.05")) {
+            ncs = Benchmark.master(overview, sodir.load("reserves", null), sodir.load("inplace", null), yearly, wells, facts, pt, YEAR, Double.parseDouble(threshold));
+            table("master table", golden.get("master_" + threshold), ncs);
+        }
+        var master = new LinkedHashMap<String, Row>();
+        ncs.forEach((k, v) -> master.put("NCS::" + k, v));
+        var ncsMaster = new LinkedHashMap<>(master);
+        master.putAll(Benchmark.master(nsta.fields(null), List.of(), List.of(), nsta.yearly(null), List.of(), Map.of(), Map.of(), YEAR, 0.05));
+        var ncsYearly = prefix(yearly, "fldName");
+        var ncsWells = prefix(wells, "wlbField");
+        var both = new ArrayList<>(ncsYearly);
+        both.addAll(nsta.yearly(null));
+        for (var product : List.of("oe", "oil", "gas")) for (var basis : List.of("absolute", "per_well", "pct_recoverable", "pct_inplace")) {
+            var profiles = Benchmark.profiles(both, master, product, basis, ncsWells, YEAR, master.keySet());
+            var envelope = Benchmark.envelope(profiles);
+            list("profiles", golden.get("profiles_" + product + "_" + basis), profiles, "fldName", "year");
+            list("envelopes", golden.get("env_" + product + "_" + basis), envelope, "years_on");
+            if (product.equals("oe") && basis.equals("pct_recoverable")) list("type curve", golden.get("curve"), Benchmark.typeCurve(envelope, 80, 2030, "mean", true), "year");
+        }
+        list("GOR and water cut", golden.get("ratios"), Benchmark.ratios(both, master, YEAR, master.keySet()), "fldName", "year");
+
+        var costs = Investments.prepare(sodir.load("investments", null), YEAR);
+        var ncsCosts = prefix(costs, "fldName");
+        var investment = Investments.benchmark(Investments.adjust(ncsCosts, 10.5, null, 0), ncsMaster, ncsYearly, ncsWells, 2025);
+        table("investment", golden.get("inv_summary"), investment.summary());
+        list("investment", golden.get("inv_annual"), investment.annual(), "fldName", "year");
+
+        ((Row) golden.get("economics")).forEach((key, value) -> {
+            var part = key.split("\\|");
+            int cutoff = Integer.parseInt(part[2]);
+            var expected = (Row) value;
+            var production = Sodir.select(yearly, part[0]).stream().filter(r -> r.num("year") < YEAR).toList();
+            var spend = Sodir.select(costs, part[0]);
+            try {
+                List<Row> forecast = List.of();
+                if (part[1].equals("fit")) {
+                    var fit = Economics.fit(production, cutoff, 30, null);
+                    list("economics", expected.get("diagnostics"), fit.diagnostics(), "product");
+                    forecast = fit.forecast();
+                    double capex = Economics.recentInvestment(spend, cutoff).num("mean_mnok");
+                    forecast.forEach(r -> r.put("investment_mnok", capex));
+                }
+                var result = Economics.evaluate(Economics.history(production, spend, cutoff), forecast, new Economics.Prices(70, .3, 70, 40, 10, 12, 1000, .08, 250));
+                // The Python rows also carried the field name and water through; neither takes part in the economics.
+                var years = rows(expected.get("results"));
+                years.forEach(r -> { r.remove("fldName"); r.remove("water"); });
+                list("economics", years, result.years(), "year");
+                var summary = (Row) expected.get("summary");
+                compare("economics", summary, result.summary(), "full_valuation", "forward_valuation");
+                for (var v : List.of("full_valuation", "forward_valuation")) compare("economics", (Row) summary.get(v), (Row) result.summary().get(v));
+            } catch (IllegalArgumentException e) { check("economics", key + " " + e.getMessage(), expected.get("error") != null); }
+        });
+
+        var fields = new LinkedHashMap<String, Row>();
+        for (var r : overview) fields.put("NCS::" + r.str("fldName"), Row.of("field_name", r.str("fldName"), "region", r.str("fldMainArea"), "country", "NCS"));
+        var regions = Portfolio.ukRegions(nsta.ownership(), nsta.regions());
+        for (var r : nsta.fields(null)) fields.put(r.str("fldName"), Row.of("field_name", r.str("field_name"), "region", regions.get(r.str("fldName")), "country", "UKCS"));
+        var equity = new ArrayList<>(Portfolio.ncsEquity(sodir.load("equity", null), DAY));
+        equity.addAll(Portfolio.ukEquity(nsta.ownership(), DAY));
+        var owned = Portfolio.validate(equity, fields.keySet());
+        table("portfolio", golden.get("pf_qa"), merge(fields, owned.diagnostics()), "production_basis", "production_source");
+        var history = Portfolio.history(both, ncsCosts, fields, YEAR);
+        var annual = Portfolio.annual(Portfolio.allocate(history.stream().filter(r -> r.num("year") >= 2016 && r.num("year") <= 2025).toList(), owned.valid()), owned.valid());
+        list("portfolio", golden.get("pf_annual"), annual, "company", "year");
+        list("portfolio", golden.get("pf_summary"), Portfolio.summary(annual), "company");
+        var forecast = Portfolio.forecast(history, fields, 2025, 10, List.of(), null);
+        table("portfolio", golden.get("pf_fit"), forecast.diagnostics());
+        list("portfolio", golden.get("pf_future"), Portfolio.companies(Portfolio.allocate(forecast.rows(), owned.valid()), history, owned.valid(), 2025), "company", "year");
+
+        ((Row) golden.get("reservoir")).forEach((field, expected) -> {
+            var actual = Reservoir.combine(field, overview, facts.get(field), List.of(), List.of(), wells, sodir.load("tops", null), null, Extract.sections(description, field).get("Reservoir"));
+            var want = rows(expected);
+            check("reservoir", field + " rows " + want.size() + " vs " + actual.size(), want.size() == actual.size());
+            for (int i = 0; i < Math.min(want.size(), actual.size()); i++) for (var c : List.of("parameter", "value_min", "value_max", "unit", "reservoir", "quality", "dataset", "well", "source_url")) value("reservoir", field + " " + c, want.get(i).get(c), actual.get(i).get(c));
+        });
+        geodesy();
+        imports();
+
+        checked.forEach((name, n) -> System.out.printf("%-20s %,8d values compared%n", name, n));
+        failures.stream().limit(40).forEach(f -> System.out.println("FAIL " + f));
+        System.out.println(failures.isEmpty() ? "All checks passed." : failures.size() + " checks failed.");
+        if (!failures.isEmpty()) System.exit(1);
+    }
+
+    /** Closed-form area of a latitude/longitude cell on WGS84 against the outline calculation with dense parallels. */
+    private static void geodesy() {
+        var ring = new ArrayList<Object>();
+        for (int i = 0; i <= 1000; i++) ring.add(List.of(2 + i / 1000.0, 60.0));
+        for (int i = 0; i <= 1000; i++) ring.add(List.of(3 - i / 1000.0, 61.0));
+        ring.add(ring.getFirst());
+        double e2 = 0.0066943799901413165, e = Math.sqrt(e2), b2 = 6378137.0 * 6378137.0 * (1 - e2);
+        java.util.function.DoubleUnaryOperator zone = lat -> { double s = Math.sin(Math.toRadians(lat)); return s / (2 * (1 - e2 * s * s)) + Math.log((1 + e * s) / (1 - e * s)) / (4 * e); };
+        double exact = b2 * Math.toRadians(1) * (zone.applyAsDouble(61) - zone.applyAsDouble(60)) / 1e6;
+        double area = Geo.outline(List.of(Row.of("geometry", Row.of("rings", List.of(ring))))).num("outline_area_km2");
+        check("maps", "cell area " + area + " vs " + exact, Math.abs(area / exact - 1) < 1e-6);
+        var north = Geo.travel(0, 0, 0, 110574.38855779878);
+        check("maps", "one degree of latitude: " + north[1], Math.abs(north[1] - 1) < 1e-9);
+        var east = Geo.travel(0, 0, 90, 111319.49079327358);
+        check("maps", "one degree of longitude: " + east[0], Math.abs(east[0] - 1) < 1e-9);
+    }
+
+    private static void imports() {
+        var file = new Tables.Upload("profile.csv", "\uFEFFYear;Oil;Gas (billion Sm3);Producers\r\n2030;0.8;0.3;3\r\n2031;2.4;0.9;6\r\n".getBytes(StandardCharsets.UTF_8));
+        var profile = Benchmark.parseProfile(file);
+        check("imports", "flexible CSV headers", profile.size() == 2 && Math.abs(profile.get(1).num("oe") - 3.3) < 1e-12 && profile.get(0).num("wells") == 3);
+        for (var bad : List.of("year,oil\n2030,1\n2032,1\n", "year,oil\n2030,-1\n", "year,oil\n2030,\n", "oil\n1\n")) {
+            boolean rejected = false;
+            try { Economics.prognosis(new Tables.Upload("p.csv", bad.getBytes(StandardCharsets.UTF_8))); } catch (IllegalArgumentException e) { rejected = true; }
+            check("imports", "invalid prognosis must be rejected: " + bad, rejected);
+        }
+    }
+
+    // ------------------------------------------------------------------ comparison
+
+    @SuppressWarnings("unchecked")
+    private static List<Row> rows(Object value) { return (List<Row>) (List<?>) Json.array(value); }
+
+    private static List<Row> prefix(List<Row> rows, String column) { return Tables.map(rows, r -> new Row(r).with(column, r.str(column) == null ? null : "NCS::" + r.str(column))); }
+
+    private static Map<String, Row> merge(Map<String, Row> a, Map<String, Row> b) { var out = new LinkedHashMap<String, Row>(); a.forEach((k, v) -> { var r = new Row(v); r.putAll(b.get(k)); out.put(k, r); }); return out; }
+
+    private static void table(String group, Object expected, Map<String, Row> actual, String... skip) {
+        var want = rows(expected);
+        check(group, "row count " + want.size() + " vs " + actual.size(), want.size() == actual.size());
+        for (var w : want) {
+            var a = actual.get(w.str("fldName"));
+            if (a == null) check(group, "missing " + w.str("fldName"), false); else compare(group, w, new Row(a).with("fldName", w.str("fldName")), skip);
+        }
+    }
+
+    private static void list(String group, Object expected, List<Row> actual, String... keys) {
+        java.util.function.Function<Row, String> id = r -> java.util.Arrays.stream(keys).map(r::str).collect(Collectors.joining("|"));
+        var index = actual.stream().collect(Collectors.toMap(id, r -> r, (a, b) -> a));
+        var want = rows(expected);
+        check(group, "row count " + want.size() + " vs " + actual.size(), want.size() == actual.size());
+        for (var w : want) { var a = index.get(id.apply(w)); if (a == null) check(group, "missing row " + id.apply(w), false); else compare(group, w, a); }
+    }
+
+    private static void compare(String group, Row expected, Row actual, String... skip) {
+        expected.forEach((column, want) -> { if (!List.of(skip).contains(column)) value(group, expected.str("fldName", "") + " " + column, want, actual.get(column)); });
+    }
+
+    private static void value(String group, String what, Object want, Object have) {
+        if (want instanceof Collection<?>) { check(group, what + ": " + want + " vs " + have, want.equals(have == null ? List.of() : have)); return; }
+        if (want instanceof Double w && !(have instanceof String)) {
+            double h = have instanceof Boolean b ? (b ? 1 : 0) : Row.toNumber(have);
+            check(group, what + ": " + w + " vs " + h, Math.abs(w - h) <= 1e-7 * Math.max(1, Math.abs(w)));
+            return;
+        }
+        boolean missing = Row.missing(have);
+        check(group, what + ": " + want + " vs " + have, want == null ? missing : !missing && (want.equals(have) || want.toString().equals(Row.of("v", have).str("v"))));
+    }
+
+    private static void check(String group, String what, boolean ok) {
+        checked.merge(group, 1, Integer::sum);
+        if (!ok) failures.add(group + ": " + what);
+    }
+}

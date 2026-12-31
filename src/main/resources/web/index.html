@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ncs-benchmarking</title>
+  <meta name="description" content="Benchmark Norwegian and UK continental shelf fields on production, recovery, wells, cost and equity.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script src="js/theme.js"></script>
+  <script src="vendor/d3.min.js" defer></script>
+  <script src="js/app.js" type="module"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="#/benchmark" aria-label="ncs-benchmarking, home"><img src="icon.svg" alt="" width="30" height="30"><span>ncs-benchmarking</span></a>
+    <nav class="spaces" aria-label="Workspaces">
+      <a href="#/benchmark" data-space="benchmark">Benchmark</a>
+      <a href="#/fields" data-space="fields">Fields</a>
+      <a href="#/portfolio" data-space="portfolio">Portfolio</a>
+    </nav>
+    <div class="picker">
+      <div class="segment" id="db" role="group" aria-label="Field database"><button type="button" data-db="NCS">Norway</button><button type="button" data-db="UKCS">UK</button></div>
+      <div class="combo"><input id="field" type="text" role="combobox" aria-expanded="false" aria-controls="field-list" aria-autocomplete="list" aria-label="Field in focus" autocomplete="off" spellcheck="false"><ul id="field-list" role="listbox" hidden></ul></div>
+    </div>
+    <div class="tools">
+      <button type="button" class="plain" id="refresh">Refresh data</button>
+      <button type="button" class="plain" id="theme" aria-live="polite">Light mode</button>
+    </div>
+  </header>
+  <p id="demo" class="demo" hidden><b>Demo data.</b> Every field, company and number here is invented. Start the app without <code>--demo</code> for live SODIR and NSTA data.</p>
+  <main id="main" tabindex="-1"></main>
+  <footer>Norwegian data: SODIR FactPages. UK data: NSTA open data. Screening tool only; check important numbers against the source.</footer>
+  <div id="tip" role="status" hidden></div>
+  <noscript>This page needs JavaScript to draw the charts.</noscript>
+</body>
+</html>

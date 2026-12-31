@@ -1,0 +1,131 @@
+fldName,fldDescriptionHeading,fldDescriptionText,fldNpdidField
+KVARTS,Development,"Kvarts is a sample field in the North Sea. The water depth is 80 metres. Kvarts was discovered in 1979, and the plan for development and operation (PDO) was approved in 1984. The production started in 1988. The field is developed with an FPSO and three subsea templates tied-back to the vessel.",990001
+KVARTS,Reservoir,The field produces hydrocarbons from sandstone of Middle Jurassic age in the Brent Group. The main reservoirs are in the Tarbert and Ness Formations. The reservoir lies at a depth of 2000-2400 metres and the reservoir quality is moderate to good. The reservoir thickness is about 85 metres.,990001
+KVARTS,Recovery strategy,The field is produced with gas injection and water injection for pressure support. The expected recovery factor for oil is 57 per cent.,990001
+KVARTS,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990001
+KVARTS,Status,The field is in its tail phase and production is declining.,990001
+FELTSPAT,Development,"Feltspat is a sample field in the Norwegian Sea. The water depth is 330 metres. Feltspat was discovered in 2007, and the plan for development and operation (PDO) was approved in 2012. The production started in 2016. The field is a subsea tie-back to a nearby host platform with four production wells and two water injection wells.",990002
+FELTSPAT,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Båt Group. The main reservoirs are in the Tilje Formation. The reservoir lies at a depth of 2600-3000 metres and the reservoir quality is generally good.,990002
+FELTSPAT,Recovery strategy,The field is produced by water alternating gas injection (WAG).,990002
+FELTSPAT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990002
+FELTSPAT,Status,The field is in its tail phase and production is declining.,990002
+GLIMMER,Development,"Glimmer is a sample field in the Barents Sea. The water depth is 160 metres. Glimmer was discovered in 1995, and the plan for development and operation (PDO) was approved in 2000. The production started in 2004. The field is developed with an FPSO and three subsea templates tied-back to the vessel.",990003
+GLIMMER,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 2500-2900 metres and the reservoir quality is generally good.,990003
+GLIMMER,Recovery strategy,The field is produced by gas injection. Gas lift is used in most wells. The expected recovery factor for oil is 33 per cent.,990003
+GLIMMER,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990003
+GLIMMER,Status,The field is in its tail phase and production is declining.,990003
+OLIVIN,Development,"Olivin is a sample field in the Norwegian Sea. The water depth is 150 metres. Olivin was discovered in 2007, and the plan for development and operation (PDO) was approved in 2012. The production started in 2016. The field is developed with a semi-submersible platform and a subsea template.",990004
+OLIVIN,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Båt Group. The main reservoirs are in the Tilje Formation. The reservoir lies at a depth of 3100-3500 metres and the reservoir quality is moderate to good.,990004
+OLIVIN,Recovery strategy,The field is produced with gas injection and water injection for pressure support.,990004
+OLIVIN,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990004
+OLIVIN,Status,The field is in its tail phase and production is declining.,990004
+LABRADOR,Development,"Labrador is a sample field in the North Sea. The water depth is 240 metres. Labrador was discovered in 2001, and the plan for development and operation (PDO) was approved in 2006. The production started in 2010. The field is developed with a concrete gravity-base platform and power from shore.",990005
+LABRADOR,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 3800-4200 metres and the reservoir quality is generally good. The reservoir is HPHT. The reservoir thickness is about 85 metres.,990005
+LABRADOR,Recovery strategy,The field is produced by water injection.,990005
+LABRADOR,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990005
+LABRADOR,Status,The field is in its tail phase and production is declining.,990005
+THULITT,Development,"Thulitt is a sample field in the North Sea. The water depth is 160 metres. Thulitt was discovered in 1968, and the plan for development and operation (PDO) was approved in 1973. The production started in 1977. The field is developed with a semi-submersible platform and a subsea template.",990006
+THULITT,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 4000-4400 metres and the reservoir quality is generally good. The reservoir is HPHT.,990006
+THULITT,Recovery strategy,The field is produced by pressure depletion. Some produced water was reinjected.,990006
+THULITT,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990006
+THULITT,Status,Production ceased in 2014.,990006
+PYRITT,Development,"Pyritt is a sample field in the Norwegian Sea. The water depth is 130 metres. Pyritt was discovered in 1998, and the plan for development and operation (PDO) was approved in 2003. The production started in 2007. The field is developed with an unmanned wellhead platform.",990007
+PYRITT,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Båt Group. The main reservoirs are in the Tilje Formation. The reservoir lies at a depth of 1600-2000 metres and the reservoir quality is moderate to good.,990007
+PYRITT,Recovery strategy,The field is produced with gas injection and water injection for pressure support. The expected recovery factor for oil is 39 per cent.,990007
+PYRITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990007
+PYRITT,Status,The field is in its tail phase and production is declining.,990007
+MAGNETITT,Development,"Magnetitt is a sample field in the North Sea. The water depth is 280 metres. Magnetitt was discovered in 1973, and the plan for development and operation (PDO) was approved in 1978. The production started in 1982. The field is a subsea tie-back to a nearby host platform with four production wells and two water injection wells.",990008
+MAGNETITT,Reservoir,The field produces hydrocarbons from chalk of Upper Cretaceous age in the Shetland Group. The main reservoirs are in the Tor and Ekofisk Formations. The reservoir lies at a depth of 3900-4300 metres and the reservoir quality is generally good. The reservoir is HPHT.,990008
+MAGNETITT,Recovery strategy,The field is produced by water injection.,990008
+MAGNETITT,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990008
+MAGNETITT,Status,Production ceased in 2024.,990008
+APATITT,Development,"Apatitt is a sample field in the North Sea. The water depth is 180 metres. Apatitt was discovered in 2001, and the plan for development and operation (PDO) was approved in 2006. The production started in 2010. The field is developed with a fixed steel jacket platform with 24 well slots.",990009
+APATITT,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 3900-4300 metres and the reservoir quality is generally good. The reservoir is HPHT. The reservoir thickness is about 85 metres.,990009
+APATITT,Recovery strategy,The field is produced by water alternating gas injection (WAG). The expected recovery factor for oil is 38 per cent.,990009
+APATITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990009
+APATITT,Status,The field is in its tail phase and production is declining.,990009
+EPIDOT,Development,"Epidot is a sample field in the Norwegian Sea. The water depth is 340 metres. Epidot was discovered in 2004, and the plan for development and operation (PDO) was approved in 2009. The production started in 2013. The field is a subsea tie-back to a nearby host platform with four production wells and two water injection wells.",990010
+EPIDOT,Reservoir,"The field produces hydrocarbons from sandstone of Middle Jurassic age in the Fangst Group. The main reservoirs are in the Garn, Ile Formations. The reservoir lies at a depth of 3300-3700 metres and the reservoir quality is moderate to good.",990010
+EPIDOT,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990010
+EPIDOT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990010
+EPIDOT,Status,The field is in its tail phase and production is declining.,990010
+TURMALIN,Development,"Turmalin is a sample field in the Barents Sea. The water depth is 300 metres. Turmalin was discovered in 1995, and the plan for development and operation (PDO) was approved in 2000. The production started in 2004. The field is developed with a concrete gravity-base platform and power from shore.",990011
+TURMALIN,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 2500-2900 metres and the reservoir quality is generally good.,990011
+TURMALIN,Recovery strategy,The field is produced by gas injection. Gas lift is used in most wells. The expected recovery factor for oil is 55 per cent.,990011
+TURMALIN,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990011
+TURMALIN,Status,The field is in its tail phase and production is declining.,990011
+KORUND,Development,"Korund is a sample field in the North Sea. The water depth is 360 metres. Korund was discovered in 2010, and the plan for development and operation (PDO) was approved in 2015. The production started in 2019. The field is developed with a concrete gravity-base platform and power from shore.",990012
+KORUND,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 1500-1900 metres and the reservoir quality is generally good.,990012
+KORUND,Recovery strategy,The field is produced by pressure depletion. Some produced water was reinjected.,990012
+KORUND,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990012
+KORUND,Status,The field is in its tail phase and production is declining.,990012
+ZIRKON,Development,"Zirkon is a sample field in the Barents Sea. The water depth is 140 metres. Zirkon was discovered in 1973, and the plan for development and operation (PDO) was approved in 1978. The production started in 1982. The field is developed with a fixed steel jacket platform with 24 well slots.",990013
+ZIRKON,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 1900-2300 metres and the reservoir quality is moderate to good. The reservoir thickness is about 85 metres.,990013
+ZIRKON,Recovery strategy,The field is produced by pressure depletion. Some produced water was reinjected. The expected recovery factor for oil is 48 per cent.,990013
+ZIRKON,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990013
+ZIRKON,Status,The field is in its tail phase and production is declining.,990013
+TITANITT,Development,"Titanitt is a sample field in the Barents Sea. The water depth is 110 metres. Titanitt was discovered in 2010, and the plan for development and operation (PDO) was approved in 2015. The production started in 2019. The field is developed with an FPSO and three subsea templates tied-back to the vessel.",990014
+TITANITT,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 2700-3100 metres and the reservoir quality is generally good.,990014
+TITANITT,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990014
+TITANITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990014
+TITANITT,Status,The field is in its tail phase and production is declining.,990014
+AMFIBOL,Development,"Amfibol is a sample field in the Barents Sea. The water depth is 260 metres. Amfibol was discovered in 1990, and the plan for development and operation (PDO) was approved in 1995. The production started in 1999. The field is developed with a concrete gravity-base platform and power from shore.",990015
+AMFIBOL,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 1900-2300 metres and the reservoir quality is generally good.,990015
+AMFIBOL,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer. The expected recovery factor for oil is 38 per cent.,990015
+AMFIBOL,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990015
+AMFIBOL,Status,The field is in its tail phase and production is declining.,990015
+PYROKSEN,Development,"Pyroksen is a sample field in the North Sea. The water depth is 220 metres. Pyroksen was discovered in 1992, and the plan for development and operation (PDO) was approved in 1997. The production started in 2001. The field is developed with a concrete gravity-base platform and power from shore.",990016
+PYROKSEN,Reservoir,The field produces hydrocarbons from sandstone of Middle Jurassic age in the Brent Group. The main reservoirs are in the Tarbert and Ness Formations. The reservoir lies at a depth of 3900-4300 metres and the reservoir quality is moderate to good. The reservoir is HPHT.,990016
+PYROKSEN,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990016
+PYROKSEN,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990016
+PYROKSEN,Status,The field is in its tail phase and production is declining.,990016
+KLORITT,Development,"Kloritt is a sample field in the North Sea. The water depth is 280 metres. Kloritt was discovered in 1981, and the plan for development and operation (PDO) was approved in 1986. The production started in 1990. The field is developed with an FPSO and three subsea templates tied-back to the vessel.",990017
+KLORITT,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 3200-3600 metres and the reservoir quality is generally good. The reservoir thickness is about 85 metres.,990017
+KLORITT,Recovery strategy,The field is produced by water injection. The expected recovery factor for oil is 39 per cent.,990017
+KLORITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990017
+KLORITT,Status,The field is in its tail phase and production is declining.,990017
+FLUORITT,Development,"Fluoritt is a sample field in the Barents Sea. The water depth is 340 metres. Fluoritt was discovered in 2007, and the plan for development and operation (PDO) was approved in 2012. The production started in 2016. The field is developed with a concrete gravity-base platform and power from shore.",990018
+FLUORITT,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 2500-2900 metres and the reservoir quality is generally good.,990018
+FLUORITT,Recovery strategy,The field is produced with gas injection and water injection for pressure support.,990018
+FLUORITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990018
+FLUORITT,Status,The field is in its tail phase and production is declining.,990018
+KALSITT,Development,"Kalsitt is a sample field in the Norwegian Sea. The water depth is 220 metres. Kalsitt was discovered in 2001, and the plan for development and operation (PDO) was approved in 2006. The production started in 2010. The field is developed with a concrete gravity-base platform and power from shore.",990019
+KALSITT,Reservoir,"The field produces hydrocarbons from sandstone of Middle Jurassic age in the Fangst Group. The main reservoirs are in the Garn, Ile Formations. The reservoir lies at a depth of 1600-2000 metres and the reservoir quality is moderate to good.",990019
+KALSITT,Recovery strategy,The field is produced with gas injection and water injection for pressure support. The expected recovery factor for oil is 38 per cent.,990019
+KALSITT,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990019
+KALSITT,Status,The field is in its tail phase and production is declining.,990019
+SØLVGLANS,Development,"Sølvglans is a sample field in the Barents Sea. The water depth is 340 metres. Sølvglans was discovered in 1973, and the plan for development and operation (PDO) was approved in 1978. The production started in 1982. The field is developed with a concrete gravity-base platform and power from shore.",990020
+SØLVGLANS,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Kapp Toscana Group. The main reservoirs are in the Stø and Nordmela Formations. The reservoir lies at a depth of 2500-2900 metres and the reservoir quality is generally good.,990020
+SØLVGLANS,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990020
+SØLVGLANS,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990020
+SØLVGLANS,Status,Production ceased in 2013.,990020
+RØDJASPIS,Development,"Rødjaspis is a sample field in the Norwegian Sea. The water depth is 170 metres. Rødjaspis was discovered in 1995, and the plan for development and operation (PDO) was approved in 2000. The production started in 2004. The field is developed with a semi-submersible platform and a subsea template.",990021
+RØDJASPIS,Reservoir,"The field produces hydrocarbons from sandstone of Middle Jurassic age in the Fangst Group. The main reservoirs are in the Garn, Ile Formations. The reservoir lies at a depth of 3000-3400 metres and the reservoir quality is generally good. The reservoir thickness is about 85 metres.",990021
+RØDJASPIS,Recovery strategy,The field is produced by gas injection. Gas lift is used in most wells.,990021
+RØDJASPIS,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990021
+RØDJASPIS,Status,The field is in its tail phase and production is declining.,990021
+MÅNESTEIN,Development,"Månestein is a sample field in the Norwegian Sea. The water depth is 140 metres. Månestein was discovered in 1973, and the plan for development and operation (PDO) was approved in 1978. The production started in 1982. The field is developed with an unmanned wellhead platform.",990022
+MÅNESTEIN,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Båt Group. The main reservoirs are in the Tilje Formation. The reservoir lies at a depth of 3600-4000 metres and the reservoir quality is moderate to good.,990022
+MÅNESTEIN,Recovery strategy,The field is produced by water alternating gas injection (WAG).,990022
+MÅNESTEIN,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990022
+MÅNESTEIN,Status,Production ceased in 2014.,990022
+BLYGLANS,Development,"Blyglans is a sample field in the Norwegian Sea. The water depth is 80 metres. Blyglans was discovered in 1984, and the plan for development and operation (PDO) was approved in 1989. The production started in 1993. The field is developed with an FPSO and three subsea templates tied-back to the vessel.",990023
+BLYGLANS,Reservoir,The field produces hydrocarbons from sandstone of Lower Jurassic age in the Båt Group. The main reservoirs are in the Tilje Formation. The reservoir lies at a depth of 4100-4500 metres and the reservoir quality is generally good. The reservoir is HPHT.,990023
+BLYGLANS,Recovery strategy,The field is produced with gas injection and water injection for pressure support. The expected recovery factor for oil is 58 per cent.,990023
+BLYGLANS,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990023
+BLYGLANS,Status,The field is in its tail phase and production is declining.,990023
+HEMATITT,Development,"Hematitt is a sample field in the North Sea. The water depth is 240 metres. Hematitt was discovered in 1990, and the plan for development and operation (PDO) was approved in 1995. The production started in 1999. The field is developed with an unmanned wellhead platform.",990024
+HEMATITT,Reservoir,The field produces hydrocarbons from sandstone of Middle Jurassic age in the Brent Group. The main reservoirs are in the Tarbert and Ness Formations. The reservoir lies at a depth of 2100-2500 metres and the reservoir quality is generally good.,990024
+HEMATITT,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990024
+HEMATITT,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990024
+HEMATITT,Status,The field is in its tail phase and production is declining.,990024
+SERPENTIN,Development,"Serpentin is a sample field in the North Sea. The water depth is 280 metres. Serpentin was discovered in 1968, and the plan for development and operation (PDO) was approved in 1973. The production started in 1977. The field is developed with a semi-submersible platform and a subsea template.",990025
+SERPENTIN,Reservoir,The field produces hydrocarbons from chalk of Upper Cretaceous age in the Shetland Group. The main reservoirs are in the Tor and Ekofisk Formations. The reservoir lies at a depth of 2000-2400 metres and the reservoir quality is moderate to good. The reservoir thickness is about 85 metres.,990025
+SERPENTIN,Recovery strategy,The field is produced by gas injection. Gas lift is used in most wells. The expected recovery factor for oil is 32 per cent.,990025
+SERPENTIN,Transport,The oil is transported by shuttle tankers. The gas is exported by pipeline to an onshore terminal.,990025
+SERPENTIN,Status,Production ceased in 2019.,990025
+ILMENITT,Development,"Ilmenitt is a sample field in the North Sea. The water depth is 300 metres. Ilmenitt was discovered in 1995, and the plan for development and operation (PDO) was approved in 2000. The production started in 2004. The field is developed with a concrete gravity-base platform and power from shore.",990026
+ILMENITT,Reservoir,The field produces hydrocarbons from sandstone of Paleocene age in the Rogaland Group. The main reservoirs are in the Heimdal Formation. The reservoir lies at a depth of 3800-4200 metres and the reservoir quality is generally good. The reservoir is HPHT.,990026
+ILMENITT,Recovery strategy,The recovery strategy is based primarily on natural water drive from a large aquifer.,990026
+ILMENITT,Transport,The rich gas is transported by pipeline to an onshore terminal; the condensate is shipped by tankers.,990026
+ILMENITT,Status,The field is in its tail phase and production is declining.,990026

@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: ncs-benchmarking
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    dockerfilePath: ./Dockerfile
