@@ -31,7 +31,7 @@ export function fmt(v, digits = 0, unit = "") {
 }
 export const pct = (v, digits = 0) => (isNumber(v) ? fmt(100 * v, digits) + "%" : "—");
 export const smart = (v) => (!isNumber(v) ? "—" : fmt(v, v === 0 || Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : Math.abs(v) >= .1 ? 2 : 4));
-export const title = (t) => String(t ?? "").toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+export const title = (t) => String(t ?? "").toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()).replace(/\bFpso\b/g, "FPSO");
 /** "NCS::OSEBERG" → "Oseberg", with UK fields marked when both shelves are shown. */
 export function fieldLabel(key, both = false) {
   const [country, name] = String(key).includes("::") ? key.split("::") : [null, key];

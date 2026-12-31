@@ -188,7 +188,7 @@ public final class SelfTest {
             {5, 1, .6, 8000, 3, 1, 208.95098264351645, 3538.289652375364, 5.82739477474189, 0.9310131497659313, 2046, 0.49914679392361805},
             {1, .2, 1e9, 6000, 6, 1, -1156.2347978527075, -3094.3055546658297, 1.0554619175032978, 2.9456242365085927, 2041, -0.733175769370856}};
         for (var k : cases) {
-            var c = new Value.Case(k[0], k[1], .22, .25, k[2], (int) k[4], k[3], 150, 45, k[3] * .15, 5, 70, 3, 10, .08, .02, k[5] == 1, 2027, 45);
+            var c = new Value.Case(k[0], k[1], .22, .25, Value.Room.fixed(k[2]), (int) k[4], k[3], 150, 45, k[3] * .15, 5, 70, 3, 10, .08, .02, k[5] == 1, 2027, 45);
             var o = Value.run(c);
             double[] got = {o.npv(), o.before(), o.produced(), Value.breakeven(c), o.last(), o.before() / o.pvCapex()};
             for (int i = 0; i < got.length; i++) check("value", "case " + k[0] + "/" + k[5] + " result " + i + ": " + got[i] + " vs " + k[6 + i], Math.abs(got[i] - k[6 + i]) <= 1e-6 * Math.max(1, Math.abs(k[6 + i])));
@@ -196,13 +196,17 @@ public final class SelfTest {
         var deck = Value.deck(null);
         var cost = Value.cost(5, 20, deck);
         check("value", "cost " + cost, close(cost.num("capex"), 5000 + 1800 + 2400 + 1400));
-        Row oil = Row.of("oe", 7.0, "oil", 5.0, "gas", 1.0, "hc_type", "OIL"), host = Row.of("km", 10.0, "liquids_gap", 5.0, "years_left", 12.0);
+        Row oil = Row.of("oe", 7.0, "oil", 5.0, "gas", 1.0, "hc_type", "OIL"), host = Row.of("km", 10.0, "liquids_gap", 5.0, "liquids_best", 6.0, "last_year", 2025, "years_left", 12.0);
         var near = Value.of(oil, host, deck, 2026);
         check("value", "wells and flags " + near, near.num("wells") == 4 && near.list("flags").isEmpty() && near.num("breakeven_low") < near.num("breakeven") && near.num("breakeven") < near.num("breakeven_high"));
         check("value", "liquids include NGL", Value.split(oil)[0] == 6 && Value.split(oil)[1] == 1);
         check("value", "farther costs more", Value.of(oil, new Row(host).with("km", 60.0), deck, 2026).num("breakeven") > near.num("breakeven"));
-        check("value", "less room is worth less", Value.of(oil, new Row(host).with("liquids_gap", .4), deck, 2026).num("npv") < near.num("npv"));
-        check("value", "no room, no value", !Value.of(oil, new Row(host).with("liquids_gap", 0.0), deck, 2026).has("npv"));
+        check("value", "less room is worth less", Value.of(oil, new Row(host).with("liquids_gap", .4).with("liquids_best", .6), deck, 2026).num("npv") < near.num("npv"));
+        check("value", "room grows as the host declines", close(new Value.Room(1, 3, 5, 1).at(4), 1 + 3 * (1 - Math.exp(-1))));
+        var full = Value.of(oil, new Row(host).with("liquids_gap", 0.0).with("liquids_best", 2.0), deck, 2026);
+        check("value", "a full host frees room by first production " + full, full.has("npv") && full.num("npv") < near.num("npv"));
+        var bare = Value.of(oil, Row.of("km", 10.0), deck, 2026);
+        check("value", "unknown room is flagged " + bare, Boolean.FALSE.equals(bare.get("room_known")) && bare.list("flags").size() == 1);
         check("value", "no volume, no value", Value.of(Row.of("hc_type", "OIL"), host, deck, 2026).isEmpty());
         boolean rejected = false;
         try { Value.deck(java.util.Map.of("discount", 900)); } catch (IllegalArgumentException e) { rejected = true; }

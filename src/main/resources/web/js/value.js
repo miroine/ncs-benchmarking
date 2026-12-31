@@ -7,7 +7,7 @@ const d3 = window.d3;
 export const deck = {};
 
 export const plain = (v) => String(Math.round(v * 100) / 100);
-export const billion = (v) => (isNumber(v) ? smart(v / 1000) : "—");
+export const billion = (v) => (isNumber(v) ? fmt(v / 1000, 1) : "—");
 export const breakevenText = (h, gas) => (!isNumber(h.breakeven) ? null : gas ? `${h.breakeven_gas.toFixed(2)} NOK per Sm³` : `${fmt(h.breakeven_oil)} USD per bbl`);
 export const rangeText = (h, d, gas) => (!isNumber(h.breakeven_low) || !isNumber(h.breakeven_high) ? "" : gas ? `${(h.breakeven_low * d.gas).toFixed(2)} to ${(h.breakeven_high * d.gas).toFixed(2)}` : `${fmt(h.breakeven_low * d.oil)} to ${fmt(h.breakeven_high * d.oil)}`);
 export const priceText = (d) => `${plain(d.oil)} USD per bbl and ${plain(d.gas)} NOK per Sm³`;
@@ -92,7 +92,7 @@ export const published = (list, year) => el("details", { class: "how" }, el("sum
 
 export const valueNotes = [
   "Cost is wells, one template for every four wells, changes on the host, and distance times a rate per km. Water depth, high pressure, heated pipe and a compressor on the host are not in it.",
-  "Production builds up in one year, holds a plateau and then declines. If the host's room is smaller than the plateau, the room sets the rate.",
+  "Production builds up in one year, holds a plateau and then declines. The host's room can hold it back. Room starts as the gap to the host's best year and grows as the host declines, at the rate its remaining reserves imply. That overstates room on hosts still on plateau for long, such as Troll.",
   "Tax is 22% company tax with six-year depreciation and 71.8% special tax with investment deducted at once, worked out in nominal money. Emissions cost follows the government's announced path for CO₂ tax and allowances together: 1,900 NOK per tonne in 2027, 2,400 in 2030 and 3,400 from 2035.",
   "Breakeven is the price that makes after-tax value zero, with oil and gas prices scaled together. The range is for investment 20% lower and 40% higher.",
   "This is one simple case per host. It ignores financing, exploration risk, sunk cost, shared development with neighbours and tariffs agreed with the host."];

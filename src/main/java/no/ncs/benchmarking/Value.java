@@ -91,14 +91,20 @@ final class Value {
 
     // ------------------------------------------------------------------ value
 
-    /** One case in plain numbers. Oil in million Sm³, gas in thousand million Sm³, money in million NOK, cap in million Sm³ o.e. a year. */
-    record Case(double oil, double gas, double offtake, double decline, double cap, int start, double capex, double fixed, double tariff, double abex, double co2,
+    /** Room on the host in million Sm³ o.e. a year: what is free today, plus what the host's own decline frees each year. */
+    record Room(double today, double busy, double life, double waited) {
+        static Room fixed(double v) { return new Room(v, 0, 1, 0); }
+        double at(int t) { return busy > 0 && life > 0 ? today + busy * (1 - Math.exp(-(waited + t) / life)) : today; }
+    }
+
+    /** One case in plain numbers. Oil in million Sm³, gas in thousand million Sm³, money in million NOK. */
+    record Case(double oil, double gas, double offtake, double decline, Room room, int start, double capex, double fixed, double tariff, double abex, double co2,
                 double oilPrice, double gasPrice, double fx, double discount, double inflation, boolean standalone, int baseYear, int years) {
-        Case priced(double m) { return new Case(oil, gas, offtake, decline, cap, start, capex, fixed, tariff, abex, co2, oilPrice * m, gasPrice * m, fx, discount, inflation, standalone, baseYear, years); }
-        Case costing(double m) { return new Case(oil, gas, offtake, decline, cap, start, capex * m, fixed, tariff, abex * m, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
-        Case sized(double m) { return new Case(oil * m, gas * m, offtake, decline, cap, start, capex, fixed, tariff, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
-        Case later(int y) { return new Case(oil, gas, offtake, decline, cap, start + y, capex, fixed, tariff, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
-        Case running(double m) { return new Case(oil, gas, offtake, decline, cap, start, capex, fixed * m, tariff * m, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
+        Case priced(double m) { return new Case(oil, gas, offtake, decline, room, start, capex, fixed, tariff, abex, co2, oilPrice * m, gasPrice * m, fx, discount, inflation, standalone, baseYear, years); }
+        Case costing(double m) { return new Case(oil, gas, offtake, decline, room, start, capex * m, fixed, tariff, abex * m, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
+        Case sized(double m) { return new Case(oil * m, gas * m, offtake, decline, room, start, capex, fixed, tariff, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
+        Case later(int y) { return new Case(oil, gas, offtake, decline, room, start + y, capex, fixed, tariff, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
+        Case running(double m) { return new Case(oil, gas, offtake, decline, room, start, capex, fixed * m, tariff * m, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
     }
 
     record Outcome(double npv, double before, double pvCapex, double produced, double peak, int last) {}
@@ -112,10 +118,10 @@ final class Value {
 
     static Outcome run(Case c) {
         int n = c.years;
-        double total = c.oil + c.gas, share = c.oil / total, left = total, plateau = Math.min(c.offtake * total, c.cap);
+        double total = c.oil + c.gas, share = c.oil / total, left = total;
         double[] q = new double[n], revenue = new double[n], cost = new double[n], capex = new double[n], abex = new double[n];
         for (int t = c.start; t < n; t++) {
-            q[t] = Math.min((t == c.start ? .5 : 1) * plateau, (1 - Math.exp(-c.decline)) * left);
+            q[t] = Math.min((t == c.start ? .5 : 1) * Math.min(c.offtake * total, c.room.at(t)), (1 - Math.exp(-c.decline)) * left);
             left -= q[t];
             revenue[t] = q[t] * share * BBL * c.oilPrice * c.fx + q[t] * (1 - share) * 1000 * c.gasPrice;
             cost[t] = c.fixed + q[t] * BBL * c.tariff + q[t] * BBL * c.co2 * carbon(c.baseYear + t) / 1000;
@@ -181,8 +187,9 @@ final class Value {
     static Case plan(Row target, Row host, String system, Row deck, int baseYear, double capex) {
         var v = split(target);
         double gap = host.num(system + "_gap"), stream = system.equals("gas") ? v[1] : system.equals("liquids") ? v[0] : v[0] + v[1];
-        double cap = gap >= 0 && stream > 0 ? gap * (v[0] + v[1]) / stream : Double.POSITIVE_INFINITY;
-        return new Case(v[0], v[1], deck.num("offtake") / 100, deck.num("decline") / 100, cap, (int) Math.round(deck.num("lead")), capex, deck.num("fixed"), deck.num("tariff"), capex * deck.num("abex") / 100, deck.num("co2"),
+        double scale = stream > 0 ? (v[0] + v[1]) / stream : Double.NaN, best = host.num(system + "_best"), life = host.num("years_left");
+        var room = gap >= 0 && scale > 0 ? new Room(gap * scale, life > 0 ? (best - gap) * scale : 0, life, baseYear - host.num("last_year")) : Room.fixed(Double.POSITIVE_INFINITY);
+        return new Case(v[0], v[1], deck.num("offtake") / 100, deck.num("decline") / 100, room, (int) Math.round(deck.num("lead")), capex, deck.num("fixed"), deck.num("tariff"), capex * deck.num("abex") / 100, deck.num("co2"),
             deck.num("oil"), deck.num("gas"), deck.num("fx"), deck.num("discount") / 100, deck.num("inflation") / 100, Boolean.TRUE.equals(deck.get("standalone")), baseYear, YEARS);
     }
 
@@ -197,21 +204,21 @@ final class Value {
         var cost = cost(wells(target, system, deck), host.num("km"), deck);
         var flags = new ArrayList<String>();
         double gap = host.num(system + "_gap"), first = Math.round(deck.num("lead"));
-        if (Double.isNaN(gap)) flags.add("Room on the host is not public, so none is assumed to limit it.");
+        boolean known = gap >= 0;
+        if (!known) flags.add(system.equals("gas") && host.has("oe_share") ? "The host field sells no gas, so there may be no gas export here." : "Room on the host is not public. The value assumes there is enough.");
         if (host.num("km") > (system.equals("gas") ? 80 : 25)) flags.add("Farther than the " + (system.equals("gas") ? "gas" : "oil") + " tiebacks the cost is fitted to.");
         if (host.num("years_left") < first) flags.add("The host's own reserves last " + plain(Math.round(host.num("years_left") * 10) / 10.0) + " years at today's rate, less than the " + (int) first + " years to first production.");
-        if (gap <= 1e-9) return cost.with("flags", append(flags, "The host now produces at its best year, so public data shows no room."));
         var c = plan(target, host, system, deck, baseYear, cost.num("capex"));
         var o = run(c);
         double be = breakeven(c);
-        if (c.cap < c.offtake * (c.oil + c.gas) - 1e-9) flags.add("Room holds the plateau at " + Math.round(100 * c.cap / (c.offtake * (c.oil + c.gas))) + "% of what the wells could give.");
+        double wanted = c.offtake * (c.oil + c.gas), given = c.room.at(c.start + 1);
+        if (given < wanted - 1e-9) flags.add("Room holds the first full year at " + Math.round(100 * given / wanted) + "% of what the wells could give.");
         if (o.produced < .85 * (c.oil + c.gas)) flags.add("Only " + Math.round(100 * o.produced / (c.oil + c.gas)) + "% of the volume is produced before operating costs exceed income.");
-        return cost.with("npv", o.npv).with("npv_before_tax", o.before).with("value_per_capex", o.before / o.pvCapex).with("breakeven", be)
+        return cost.with("room_known", known).with("npv", o.npv).with("npv_before_tax", o.before).with("value_per_capex", o.before / o.pvCapex).with("breakeven", be)
             .with("breakeven_low", breakeven(c.costing(.8))).with("breakeven_high", breakeven(c.costing(1.4))).with("breakeven_oil", be * c.oilPrice).with("breakeven_gas", be * c.gasPrice)
             .with("capex_per_boe", cost.num("capex") / ((c.oil + c.gas) * BBL)).with("first_year", baseYear + c.start).with("last_production", o.last).with("peak", o.peak).with("flags", flags);
     }
 
-    private static List<String> append(List<String> list, String text) { list.add(text); return list; }
 
     /** What moves the value most on one host: each input alone, low and high. */
     static List<Row> swings(Row target, Row host, Row deck, int baseYear) {

@@ -30,7 +30,7 @@ final class Tieback {
             double best = 0, bestYear = Double.NaN;
             for (var r : whole) if (volume(r, kind) > best) { best = volume(r, kind); bestYear = r.num("year"); }
             // Below a tenth of a million Sm³ a year there is no system worth measuring.
-            out.with(kind + "_share", best >= .1 ? volume(last, kind) / best : Double.NaN).with(kind + "_best_year", best >= .1 ? bestYear : Double.NaN).with(kind + "_gap", best >= .1 ? best - volume(last, kind) : Double.NaN);
+            out.with(kind + "_share", best >= .1 ? volume(last, kind) / best : Double.NaN).with(kind + "_best_year", best >= .1 ? bestYear : Double.NaN).with(kind + "_gap", best >= .1 ? best - volume(last, kind) : Double.NaN).with(kind + "_best", best >= .1 ? best : Double.NaN);
         }
         // A field that stopped before the latest complete year is not carrying its host any more.
         if (last.num("year") < currentYear - 1) return Row.of("last_year", last.num("year"));

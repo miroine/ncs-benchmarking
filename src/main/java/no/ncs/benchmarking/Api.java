@@ -426,10 +426,10 @@ final class Api {
             // Every host within 60 km is valued; a more remote discovery is valued on its nearest one.
             var around = Tieback.hosts(d, hosts, trends, Math.max(60, closest.num("host_km") + 1));
             var valued = around.stream().map(h -> new Row(h).with("value", Value.of(d, h, deck, year))).filter(h -> ((Row) h.get("value")).has("breakeven")).toList();
-            valued.stream().min(Comparator.comparingDouble(h -> ((Row) h.get("value")).num("breakeven"))).ifPresent(h -> {
+            valued.stream().min(Comparator.<Row, Boolean>comparing(h -> !Boolean.TRUE.equals(((Row) h.get("value")).get("room_known"))).thenComparingDouble(h -> ((Row) h.get("value")).num("breakeven"))).ifPresent(h -> {
                 var v = (Row) h.get("value");
                 row.with("best_host", h.str("facility")).with("best_km", h.num("km"));
-                for (var k : List.of("breakeven", "breakeven_low", "breakeven_high", "npv", "npv_before_tax", "value_per_capex", "capex", "wells")) row.put(k, v.get(k));
+                for (var k : List.of("breakeven", "breakeven_low", "breakeven_high", "npv", "npv_before_tax", "value_per_capex", "capex", "wells", "flags")) row.put(k, v.get(k));
             });
             return row;
         }).toList());
