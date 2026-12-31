@@ -43,11 +43,15 @@ final class Api {
         this.fixedToday = fixedToday;
     }
 
+    /** The first year whose figures are not complete. December is published some two months later, so last year stays open until March. */
+    static int openYear(LocalDate day) { return day.getMonthValue() < 3 ? day.getYear() - 1 : day.getYear(); }
+    private int openYear() { return openYear(today()); }
+
     private LocalDate today() { return fixedToday != null ? fixedToday : LocalDate.now(ZoneOffset.UTC); }
 
     Object handle(String path, Row q) {
         return switch (path) {
-            case "meta" -> Row.of("demo", demo, "year", today().getYear());
+            case "meta" -> Row.of("demo", demo, "year", openYear());
             case "refresh" -> {
                 // At most once a minute, so a shared server cannot be used to flood the public data services.
                 long now = System.nanoTime(), last = refreshed.get();
@@ -114,7 +118,7 @@ final class Api {
 
     private Map<String, Row> master(List<Row> overview, Map<String, List<Row>> t, List<Row> userPt, double threshold) {
         var facts = facts(t.get("description"));
-        return Benchmark.master(overview, t.get("reserves"), t.get("inplace"), t.get("yearly"), t.get("wells"), facts, Pressure.forFields(facts, userPt), today().getYear(), threshold);
+        return Benchmark.master(overview, t.get("reserves"), t.get("inplace"), t.get("yearly"), t.get("wells"), facts, Pressure.forFields(facts, userPt), openYear(), threshold);
     }
 
     private static List<Row> keyed(Map<String, Row> table) {
@@ -146,7 +150,7 @@ final class Api {
         var master = master(overview, t, ptUpload(q), 0);
         var fact = facts(t.get("description")).getOrDefault(name, new Row());
         var monthly = Sodir.select(t.get("monthly"), name);
-        int year = today().getYear();
+        int year = openYear();
         var counts = Benchmark.producersByYear(t.get("wells"), year).getOrDefault(name, new TreeMap<>());
         var totals = new Row();
         for (var p : Sodir.PRODUCTS) totals.put(p, sum(monthly, p));
@@ -184,7 +188,7 @@ final class Api {
         var totals = new Row();
         for (var p : Sodir.PRODUCTS) totals.put(p, sum(monthly, p));
         return Row.of("warnings", warnings, "name", name, "db", "UKCS", "identity", identity, "totals", totals, "rates", Sodir.dailyRates(monthly), "monthly", monthly, "annual", annual, "wells", wells,
-            "ratios", Tables.map(annual.stream().filter(r -> r.num("year") < today().getYear()).toList(), r -> Row.of("year", r.get("year"), "gor", 1000 * ratio(r.num("gas"), r.num("oil")), "water_cut", ratio(r.num("water"), r.num("water") + r.num("oil")))),
+            "ratios", Tables.map(annual.stream().filter(r -> r.num("year") < openYear()).toList(), r -> Row.of("year", r.get("year"), "gor", 1000 * ratio(r.num("gas"), r.num("oil")), "water_cut", ratio(r.num("water"), r.num("water") + r.num("oil")))),
             "sources", Row.of("Fields", Nsta.FIELDS, "Production", Nsta.PRODUCTION, "Wellbores", Nsta.WELLS));
     }
 
@@ -243,7 +247,7 @@ final class Api {
     private Object economics(Row q) {
         var name = name(q);
         var warnings = new ArrayList<String>();
-        int current = today().getYear();
+        int current = openYear();
         var production = Sodir.select(sodir.load("yearly", warnings), name).stream().filter(r -> r.num("year") < current).toList();
         var investments = Sodir.select(Investments.prepare(sodir.load("investments", warnings), current), name);
         var costYears = investments.stream().map(r -> (int) r.num("year")).collect(Collectors.toSet());
@@ -313,7 +317,7 @@ final class Api {
         if (countries.contains("UKCS")) try {
             var fields = nsta.fields(warnings);
             var production = nsta.yearly(warnings);
-            Benchmark.master(fields, List.of(), List.of(), production, List.of(), Map.of(), Map.of(), today().getYear(), threshold)
+            Benchmark.master(fields, List.of(), List.of(), production, List.of(), Map.of(), Map.of(), openYear(), threshold)
                 .forEach((field, m) -> all.put(field, m.with("country", "UKCS").with("field_name", field.substring(6)).with("production_basis", Nsta.BASIS).with("source", Nsta.PRODUCTION)));
             yearly.addAll(production);
         } catch (Unavailable e) { warnings.add("UK fields are missing from this comparison. " + e.getMessage()); }
@@ -336,7 +340,7 @@ final class Api {
         var peers = peers(q, warnings);
         String product = q.str("product", "oe"), basis = q.str("basis", "absolute");
         if (!List.of("oe", "oil", "gas").contains(product)) throw new IllegalArgumentException("Unknown product.");
-        var profiles = Benchmark.profiles(peers.yearly(), peers.all(), product, basis, peers.wells(), today().getYear(), peers.chosen().keySet());
+        var profiles = Benchmark.profiles(peers.yearly(), peers.all(), product, basis, peers.wells(), openYear(), peers.chosen().keySet());
         var envelope = Benchmark.envelope(profiles);
         var unit = Map.of("oe", "million Sm³ o.e.", "oil", "million Sm³", "gas", "billion Sm³").get(product);
         var used = profiles.stream().map(r -> r.str("fldName")).collect(Collectors.toSet());
@@ -345,7 +349,7 @@ final class Api {
         for (var c : List.of("hc_type", "area", "drainage_strategy", "status", "formations", "groups", "lithology", "development_type", "sub_area")) options.put(c, values(peers.all().values(), c));
         var rows = List.copyOf(peers.all().values());
         var answer = Row.of("warnings", warnings, "unit", unit, "peers", keyed(peers.chosen()), "profiles", profiles, "envelope", envelope, "insight", Benchmark.insight(peers.chosen().values(), envelope, basis, unit),
-            "ratios", Benchmark.ratios(peers.yearly(), peers.all(), today().getYear(), peers.chosen().keySet()), "options", options,
+            "ratios", Benchmark.ratios(peers.yearly(), peers.all(), openYear(), peers.chosen().keySet()), "options", options,
             "ranges", Row.of("inplace", ceiling(max(rows, "inplace_oe")), "recoverable", ceiling(max(rows, "recoverable_oe")), "start_min", min(rows, "start_year"), "start_max", max(rows, "start_year")),
             "coverage", peers.chosen().entrySet().stream().map(e -> Row.of("fldName", e.getKey(), "country", e.getValue().str("country"), "field_name", e.getValue().str("field_name"), "production_basis", e.getValue().str("production_basis"),
                 "source", e.getValue().str("source"), "included_in_selected_profile", used.contains(e.getKey()), "exclusion_reason", used.contains(e.getKey()) ? "" : reason)).toList());
@@ -355,7 +359,7 @@ final class Api {
                 var profile = Benchmark.parseProfile(file);
                 answer.with("profile", profile).with("overlay", Benchmark.normaliseProfile(profile, product, basis, own.num("recoverable"), own.num("inplace")));
             } catch (IllegalArgumentException e) { answer.put("profile_error", e.getMessage()); }
-            if (basis.startsWith("pct_")) answer.put("curve", Benchmark.typeCurve(envelope, own.num(basis.equals("pct_inplace") ? "inplace" : "recoverable"), whole(own, "start", today().getYear() + 3),
+            if (basis.startsWith("pct_")) answer.put("curve", Benchmark.typeCurve(envelope, own.num(basis.equals("pct_inplace") ? "inplace" : "recoverable"), whole(own, "start", openYear() + 3),
                 own.str("statistic", "p50"), !Boolean.FALSE.equals(own.get("rescale"))));
         }
         return answer;
@@ -366,12 +370,12 @@ final class Api {
     private Object investment(Row q) {
         var warnings = new ArrayList<String>();
         var peers = peers(q, warnings);
-        var costs = Investments.prepare(sodir.load("investments", warnings), today().getYear());
+        var costs = Investments.prepare(sodir.load("investments", warnings), openYear());
         var mine = prefix(costs, "fldName").stream().filter(r -> peers.chosen().containsKey(r.str("fldName"))).toList();
         if (mine.isEmpty()) return Row.of("warnings", warnings, "summary", List.of(), "annual", List.of());
         var years = mine.stream().map(r -> (int) r.num("year")).distinct().sorted().toList();
         int suggested = mine.stream().filter(r -> r.num("nominal_mnok") != 0).map(r -> (int) r.num("year")).max(Integer::compare).orElse(years.getLast());
-        int cutoff = whole(q, "cutoff", suggested), base = whole(q, "baseYear", today().getYear() - 1);
+        int cutoff = whole(q, "cutoff", suggested), base = whole(q, "baseYear", openYear() - 1);
         var currency = q.str("currency", "NOK");
         double fx = currency.equals("NOK") ? 1 : q.num("fx");
         var file = Upload.from(q.get("index"));
@@ -445,7 +449,7 @@ final class Api {
     private Map<String, Row> trends(List<String> warnings) {
         var remaining = Sodir.latestPerField(sodir.optional("reserves", warnings));
         var out = new LinkedHashMap<String, Row>();
-        group(sodir.load("yearly", warnings), "fldName").forEach((field, years) -> out.put(field, Tieback.trend(years, remaining.getOrDefault(field, new Row()).num("fldRemainingOE"), today().getYear())));
+        group(sodir.load("yearly", warnings), "fldName").forEach((field, years) -> out.put(field, Tieback.trend(years, remaining.getOrDefault(field, new Row()).num("fldRemainingOE"), openYear())));
         return out;
     }
 
@@ -520,7 +524,7 @@ final class Api {
                 throw new IllegalArgumentException("The SODIR field catalogue lists a field twice.");
             yearly.addAll(prefix(production, "fldName"));
             try { equity.addAll(Portfolio.ncsEquity(sodir.load("equity", warnings), day)); } catch (Unavailable | IllegalArgumentException e) { warnings.add("NCS ownership is unavailable: " + e.getMessage()); }
-            try { costs.addAll(prefix(Investments.prepare(sodir.load("investments", warnings), day.getYear()), "fldName")); } catch (Unavailable | IllegalArgumentException e) { warnings.add("NCS field CAPEX is unavailable: " + e.getMessage()); }
+            try { costs.addAll(prefix(Investments.prepare(sodir.load("investments", warnings), openYear()), "fldName")); } catch (Unavailable | IllegalArgumentException e) { warnings.add("NCS field CAPEX is unavailable: " + e.getMessage()); }
         } catch (Unavailable e) { warnings.add("NCS is left out: " + e.getMessage()); }
         if (countries.contains("UKCS")) try {
             var fields = nsta.fields(warnings);
@@ -543,7 +547,7 @@ final class Api {
         for (var e : checked.valid()) if (chosen.containsKey(e.str("fldName"))) names.put(e.str("company"), e.str("company_name"));
         var owned = checked.valid().stream().filter(e -> chosen.containsKey(e.str("fldName")) && (companies.isEmpty() || companies.contains(e.str("company")))).toList();
         if (!companies.isEmpty()) chosen.keySet().retainAll(owned.stream().map(e -> e.str("fldName")).collect(Collectors.toSet()));
-        var history = Portfolio.history(yearly, costs, chosen, day.getYear());
+        var history = Portfolio.history(yearly, costs, chosen, openYear());
         var answer = Row.of("warnings", warnings, "snapshot", day.toString(), "regions", values(catalogue.values(), "region"),
             "companies", names.entrySet().stream().map(e -> Row.of("id", e.getKey(), "name", e.getValue())).toList(), "fields", chosen.size(), "licensees", owned.stream().map(e -> e.str("company")).distinct().count());
         if (history.isEmpty()) return answer.with("annual", List.of()).with("summary", List.of());

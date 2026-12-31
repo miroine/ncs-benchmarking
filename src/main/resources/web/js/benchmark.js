@@ -226,7 +226,7 @@ export function benchmarkView(main) {
   }
 
   function template() { const u = new Blob(["year,oil,gas,water,wells\n2030,0.8,0.3,0.0,3\n2031,2.4,0.9,0.1,6\n2032,2.3,0.9,0.4,6\n2033,1.9,0.8,0.9,6\n"], { type: "text/csv" }); const a = el("a", { href: URL.createObjectURL(u), download: "profile_template.csv" }); a.click(); }
-  const method = () => how("The current calendar year is left out because it is incomplete. Year 1 is the first year that reaches your chosen share of peak production.", "Per-well values divide by producers completed and not yet plugged that year. Wells with no plugging date stay counted, so late-life values can be low.", "Recovery factor is the latest recoverable volume divided by the volume in place. Values above 100% are left out.",
+  const method = () => how("The current calendar year is left out because it is incomplete, and so is last year until 1 March, when December has normally been published. Year 1 is the first year that reaches your chosen share of peak production.", "Per-well values divide by producers completed and not yet plugged that year. Wells with no plugging date stay counted, so late-life values can be low.", "Recovery factor is the latest recoverable volume divided by the volume in place. Values above 100% are left out.",
     "1 billion Sm³ of gas counts as 1 million Sm³ o.e. P90 is the high case and P10 the low case.", "Formations, drainage strategy, depth and concept are read from SODIR's field descriptions by fixed rules. Where the text says nothing, the value stays empty.");
   load(false);
 }

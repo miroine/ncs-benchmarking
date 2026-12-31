@@ -208,6 +208,7 @@ public final class SelfTest {
         var bare = Value.of(oil, Row.of("km", 10.0), deck, 2026);
         check("value", "unknown room is flagged " + bare, Boolean.FALSE.equals(bare.get("room_known")) && bare.list("flags").size() == 1);
         check("value", "no volume, no value", Value.of(Row.of("hc_type", "OIL"), host, deck, 2026).isEmpty());
+        check("value", "last year is open until March", Api.openYear(java.time.LocalDate.of(2027, 1, 1)) == 2026 && Api.openYear(java.time.LocalDate.of(2027, 2, 28)) == 2026 && Api.openYear(java.time.LocalDate.of(2027, 3, 1)) == 2027);
         boolean rejected = false;
         try { Value.deck(java.util.Map.of("discount", 900)); } catch (IllegalArgumentException e) { rejected = true; }
         check("value", "out-of-range assumption must be rejected", rejected);
