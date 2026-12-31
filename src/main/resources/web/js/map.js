@@ -56,9 +56,10 @@ function measure(L, layer, map) {
 function online(L, node, data, layers, status) {
   if (!node.isConnected) return;
   const map = L.map(node, { scrollWheelZoom: false }).setView([62, 4], 5), uk = data.db === "UKCS";
-  const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/", osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', carto = osm + ' © <a href="https://carto.com/attributions">CARTO</a>';
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+  const esri = "https://server.arcgisonline.com/ArcGIS/rest/services/", osm = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', grey = "Basemap © Esri, HERE, Garmin, OpenStreetMap contributors";
   const tiles = (url, attribution, extra) => L.tileLayer(url, { maxZoom: 18, attribution, ...extra });
-  const base = { Dark: tiles("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", carto), Light: tiles("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", carto), Ocean: tiles(esri + "Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", "Ocean basemap © Esri, GEBCO, NOAA", { maxNativeZoom: 10 }),
+  const base = { Dark: tiles(esri + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", grey, { maxNativeZoom: 16 }), Light: tiles(esri + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", grey, { maxNativeZoom: 16 }), Ocean: tiles(esri + "Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", "Ocean basemap © Esri, GEBCO, NOAA", { maxNativeZoom: 10 }),
     Street: tiles("https://tile.openstreetmap.org/{z}/{x}/{y}.png", osm), Satellite: tiles(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}", "Imagery © Esri, Maxar, Earthstar Geographics") };
   base[choice.base ?? (document.documentElement.dataset.theme === "dark" ? "Dark" : "Ocean")].addTo(map);
   const failed = () => (status.textContent = "Some map tiles did not load. Try another basemap in the layer list.");

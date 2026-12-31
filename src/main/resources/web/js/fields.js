@@ -170,7 +170,7 @@ function economics(d) {
   if (!years.length) return note("Economics needs both annual production and investment, and this field has no year with both.");
   e.cutoff ??= years.filter((y) => y <= spent).at(-1) ?? years.at(-1);
   const set = (k) => (v) => { e[k] = v; if (k === "mode") draw(); run(); }, price = (k) => (v) => { e.prices[k] = v; run(); };
-  const run = () => { if (agreement.given) into(holder, () => api("economics", { name: d.name, cutoff: e.cutoff, mode: e.mode, horizon: e.horizon, phase: e.phase || null, prices: e.prices, prognosis: state.files.prognosis }), result, { keep: true }); else holder.replaceChildren(note("Confirm the box above to calculate this scenario.")); };
+  const run = () => { if (agreement.given) into(holder, () => api("economics", { name: d.name, cutoff: e.cutoff, mode: e.mode, horizon: e.horizon, phase: e.phase || null, prices: e.prices, prognosis: state.files.prognosis }).catch((x) => { throw new Error(x.message.replace(/^[a-z]/, (c) => c.toUpperCase()).replace("main-phase history", "production history").replace("main-phase fitting", "decline fitting").replace("Choose another main phase", "Pick another product under Decline fitted to")); }), result, { keep: true }); else holder.replaceChildren(note("Confirm the box above to calculate this scenario.")); };
   function draw() {
     const P = (label, key, extra) => numberInput(label, e.prices[key], price(key), { min: 0, ...extra });
     form.replaceChildren(el("p", {}, "A screening scenario at constant prices under today's Norwegian tax rules. It is not actual profit, a tax return or an official forecast."),
