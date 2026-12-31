@@ -15,6 +15,23 @@ export const rangeText = (h, d) => (!isNumber(h.breakeven_low) ? "" : isNumber(h
 export const chanceText = (v) => (!isNumber(v) ? "—" : v < .025 ? "under 5%" : v > .975 ? "over 95%" : `about ${fmt(5 * Math.round(20 * v))}%`);
 export const priceText = (d) => `${plain(d.oil)} USD per bbl and ${plain(d.gas)} NOK per Sm³`;
 
+const SCALES = [["volume_scale", "Resources"], ["capex_scale", "Investment"], ["opex_scale", "Operating cost"]];
+export const scale = (k) => (deck[k + "_scale"] ?? 100) / 100;
+export const isScaled = () => SCALES.some(([k]) => k in deck);
+
+/** Sliders that scale resources and cost up or down everywhere the same assumptions are used. */
+export function scales(changed, keys = SCALES.map(([k]) => k)) {
+  const node = el("div", { class: "scales", role: "group", "aria-label": "Scale resources and cost" }), draw = () => {
+    node.replaceChildren(...SCALES.filter(([k]) => keys.includes(k)).map(([k, label]) => {
+      const out = el("output", {}, `${deck[k] ?? 100}%`), input = el("input", { type: "range", min: 20, max: 200, step: 5, value: deck[k] ?? 100, oninput: () => { out.textContent = `${input.value}%`; }, onchange: () => { const v = Number(input.value); if (v === 100) delete deck[k]; else deck[k] = v; reset.hidden = !isScaled(); changed(); } });
+      return el("label", {}, el("span", {}, label, out), input);
+    }), reset);
+    reset.hidden = !isScaled();
+  }, reset = el("button", { type: "button", class: "plain", onclick: () => { for (const [k] of SCALES) delete deck[k]; draw(); changed(); } }, "Back to 100%");
+  draw();
+  return node;
+}
+
 /** One panel per page visit. It stays in place while results reload, so the field being edited keeps its focus. */
 export function assumptions(reload) {
   const node = el("details", { class: "assume" }), summary = el("summary"), body = el("div");
@@ -23,13 +40,13 @@ export function assumptions(reload) {
   node.hidden = true;
   const build = (d) => {
     const change = (k) => (v) => { if (v === null) delete deck[k]; else deck[k] = v; reload(); };
-    const rows = (d.asks || []).map((a) => numberInput(a.label, d.deck[a.key], change(a.key), { min: a.min, max: a.max, title: `${a.basis}. ${a.why}` }));
+    const asks = (d.asks || []).filter((a) => !a.scale), rows = asks.map((a) => numberInput(a.label, d.deck[a.key], change(a.key), { min: a.min, max: a.max, title: `${a.basis}. ${a.why}` }));
     body.replaceChildren(el("div", { class: "controls" }, rows, select("Company's tax position", [[false, "Pays Norwegian petroleum tax"], [true, "No other income on the shelf"]], d.deck.standalone, change("standalone"))),
-      el("button", { type: "button", class: "act off", onclick: () => { for (const k of Object.keys(deck)) delete deck[k]; built = false; reload(); } }, "Back to the defaults"),
-      el("table", { class: "facts basis" }, el("tbody", {}, d.asks.map((a) => el("tr", {}, el("th", { scope: "row" }, a.label), el("td", {}, el("b", {}, a.basis + ". "), a.why))))));
+      el("button", { type: "button", class: "act off", onclick: () => { for (const k of Object.keys(deck)) if (!SCALES.some(([s]) => s === k)) delete deck[k]; built = false; reload(); } }, "Back to the defaults"),
+      el("table", { class: "facts basis" }, el("tbody", {}, asks.map((a) => el("tr", {}, el("th", { scope: "row" }, a.label), el("td", {}, el("b", {}, a.basis + ". "), a.why))))));
   };
   node.show = (d) => {
-    const n = Object.keys(deck).length;
+    const n = Object.keys(deck).filter((k) => !SCALES.some(([s]) => s === k)).length;
     summary.textContent = `Assumptions: ${priceText(d.deck)}, ${plain(d.deck.discount)}% real discount rate${n ? `, ${n} changed` : ""}`;
     if (!built) { build(d); built = true; }
     node.hidden = false;
@@ -111,8 +128,8 @@ export function swings(h, name) {
 }
 
 /** The same cost rule on seven projects whose plans are public. */
-export const published = (list, year) => el("details", { class: "how" }, el("summary", {}, "How near the cost rule comes to published projects"),
-  el("p", { class: "quiet" }, `Published investment is raised by 3% a year from its price year to ${year}. The four cost rates were chosen by hand to fit these. Eirin, Verdande, Berling, Irpa and Fram Sør show how much a real project can differ. Halten Øst joins six small discoveries with some reused wells and cost far less than the rule gives.`),
+export const published = (list, year, growth = 3) => el("details", { class: "how" }, el("summary", {}, "How near the cost rule comes to published projects"),
+  el("p", { class: "quiet" }, `Published investment is raised by ${plain(growth)}% a year from its price year to ${year}. The four cost rates were chosen by hand to fit these. Eirin, Verdande, Berling, Irpa and Fram Sør show how much a real project can differ. Halten Øst joins six small discoveries with some reused wells and cost far less than the rule gives.`),
   table("Published projects", list, { columns: ["name", "host", "wells", "km", "published_bn", "price_year", "today_bn", "model_bn", "difference", "source"], percent: ["difference"], cells: { source: (r) => link(r.source, "Source"), price_year: (r) => String(r.price_year), wells: (r) => String(r.wells), published_bn: (r) => smart(r.published_bn), today_bn: (r) => smart(r.today_bn), model_bn: (r) => smart(r.model_bn), difference: (r) => (r.difference > 0 ? "+" : "") + pct(r.difference) } }));
 
 export const valueNotes = [
@@ -122,4 +139,5 @@ export const valueNotes = [
   "Breakeven is the oil price in USD per bbl that makes after-tax value zero. The gas price moves with it by the same share: at the defaults, 35 USD per bbl goes with 1.50 NOK per Sm³. So a gas discovery and an oil discovery can be compared on one scale. The matching gas price is in the hosts table.",
   "The range comes from 500 cases in which volume and investment vary on their own, between the low and high values under Assumptions; each end is passed one time in ten. The chance it pays also lets prices vary and counts cases with a positive value. It is a chance under these assumptions, not a forecast. The single breakeven uses the middle values, so it can lie a little below the middle of the range.",
   "A joint project has each discovery's own wells and templates, the shortest line network to the host, one set of host changes and one fixed operating cost, and everything starts in the same year. A neighbour is added when it adds more than it is worth by itself on its own best host, or more than nothing if it does not pay alone. Partners in different licences would have to agree on how to share it.",
+  "Resources scales every discovery's volume, and the wells follow by the same rule. Investment scales wells, templates, lines and host changes. Operating cost scales the fixed cost and the tariff. The published projects are always compared at 100%.",
   "It ignores financing, exploration risk, sunk cost and tariffs agreed with the host."];

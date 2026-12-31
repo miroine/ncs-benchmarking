@@ -229,7 +229,7 @@ public final class SelfTest {
         int n = 6000, pays = 0;
         double[] be = new double[n], npv = new double[n];
         for (int i = 0; i < n; i++) {
-            var s = c.sized(Value.factor(random.nextGaussian(), .6, 1.5)).costing(Value.factor(random.nextGaussian(), .8, 1.4));
+            var s = c.sized(Value.factor(random.nextGaussian(), .4, 1.5)).costing(Value.factor(random.nextGaussian(), .8, 1.4));
             be[i] = Value.breakeven(s);
             npv[i] = Value.run(s.priced(Value.factor(random.nextGaussian(), .7, 1.4))).npv();
             if (npv[i] > 0) pays++;
@@ -254,6 +254,18 @@ public final class SelfTest {
         check("ranges", "joint cost " + both, Math.abs(both.num("capex") - (8 * 1000 + 2 * 900 + 2 * step * 120 + 1400)) < 1e-6 && both.num("wells") == 8);
         check("ranges", "joint gain " + both, Math.abs(both.num("gain") - (both.num("npv") - Math.max(0, alone.get(1)) - Math.max(0, alone.get(2)))) < 1e-6 && both.num("gain") > 0);
         check("ranges", "projects share no discovery", Value.apartFrom(List.of(both, new Row(both).with("gain", 1.0))).size() == 1);
+
+        var half = Value.deck(Map.of("volume_scale", 50, "capex_scale", 80, "opex_scale", 60));
+        var small = Value.scaled(oil, half);
+        check("ranges", "scaled volume " + small, close(small.num("oe"), 3.5) && close(small.num("gas"), .5) && close(small.num("oe_source"), 7) && Value.scaled(oil, deck) == oil);
+        var cut = Value.of(small, host, half, 2026);
+        check("ranges", "scaled cost " + cut, cut.num("wells") == 2 && Math.abs(cut.num("capex") - .8 * (2000 + 900 + 1200 + 1400)) < 1e-6 && close(Value.plan(small, host, "liquids", half, 2026, 1).tariff(), 27));
+        check("ranges", "published projects ignore the scale", Value.published(half, 2027).equals(Value.published(deck, 2027)));
+        check("ranges", "scaled joint cost", Math.abs(Value.joint(List.of(one, two), alone, base, Value.deck(Map.of("capex_scale", 50)), 2026, false).num("capex") - both.num("capex") / 2) < 1e-6);
+        var cpi = Investments.prices("cpi", 3, 0);
+        check("ranges", "consumer prices", close(cpi.get(2025) / cpi.get(2015), 100 / 72.6) && close(cpi.get(2027) / cpi.get(2025), 1.0609) && close(Investments.prices("cpi", 3, 2).get(2025) / Investments.prices("cpi", 3, 2).get(2015), 100 / 72.6 * Math.pow(1.02, 10)) && close(Investments.prices("rate", 4, 0).get(2020) * Math.pow(1.04, 7), Investments.prices("rate", 4, 0).get(2027)));
+        Row tied = Row.of("concept", List.of("Subsea tie-back", "Semi-submersible"), "development_type", "Platform / floating facility + subsea");
+        check("ranges", "tiebacks", Api.build(tied, java.util.Set.of(), "X").equals("Subsea tieback") && Api.build(tied, java.util.Set.of("X"), "X").equals("Own platform or floater") && Api.build(new Row(), java.util.Set.of(), "X").equals("Not stated"));
 
         var history = Benchmark.revisions(List.of(Row.of("fldName", "A", "fldVersion", 2004, "fldRecoverableOE", 100.0), Row.of("fldName", "A", "fldVersion", 2005, "fldRecoverableOE", 150.0), Row.of("fldName", "B", "fldVersion", 2010, "fldRecoverableOE", 10.0),
             Row.of("fldName", "B", "fldVersion", 2009, "fldRecoverableOE", 20.0), Row.of("fldName", "C", "fldVersion", 2004, "fldRecoverableOE", 5.0)), f -> f.equals("C") ? 2003 : 1990);

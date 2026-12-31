@@ -1,18 +1,19 @@
-import { state, el, api, fmt, pct, smart, fieldLabel, focusKey, into, note, warnings, how, table, select, numberInput, range, check, many, segment, tabs, upload, csvButton, kpis, isNumber } from "./util.js";
+import { state, el, api, fmt, pct, smart, fieldLabel, focusKey, into, note, warnings, how, table, select, numberInput, range, check, many, segment, tabs, upload, csvButton, kpis, isNumber, prices, priceBody, priceControls, priceNote } from "./util.js";
 import { categories, lines, gaps, spread, scatter, ranking, strips, aurora, SERIES, FOCUS, INK, OTHER, SOFT } from "./charts.js";
-import { deck } from "./value.js";
-import { restore, minePanel, measures } from "./mine.js";
-import { realityCheck, history, today } from "./check.js";
+import { deck, scales, scale, isScaled } from "./value.js";
+import { schedule } from "./schedule.js";
+import { restore, minePanel, measures, scaledCase } from "./mine.js";
+import { realityCheck, history, totals } from "./check.js";
 import { short } from "./shelfmap.js";
 import { go } from "./app.js";
 
 const COLOURS = { hc_type: "Hydrocarbon phase", drainage_strategy: "Drainage strategy", country: "Country", area: "Area", main_group: "Main group", main_formation: "Main formation", main_lithology: "Lithology", main_age: "Age", status: "Status",
-  main_concept: "Development concept", development_type: "Development type", hpht_label: "Pressure regime" };
+  main_concept: "Development concept", build: "Host or tieback", development_type: "Development type", hpht_label: "Pressure regime" };
 const BASES = { absolute: "Annual volume", per_well: "Per producing well", pct_recoverable: "% of recoverable", pct_inplace: "% of in place" };
 const PRODUCTS = { oe: "Oil equivalent", oil: "Oil", gas: "Gas" };
-const TABS = [["profiles", "Production profiles"], ["size", "Size and discovery year"], ["position", "Position"], ["check", "Reality check"], ["history", "Estimate history"], ["intensity", "Reserve intensity"], ["recovery", "Recovery factor"], ["wells", "Wells"], ["ratios", "GOR and water cut"], ["curve", "Type curve"], ["pt", "Pressure and temperature"], ["cost", "Investment cost"], ["table", "Peer table"]];
+const TABS = [["profiles", "Production profiles"], ["size", "Size and discovery year"], ["position", "Position"], ["check", "Reality check"], ["schedule", "Schedule"], ["cost", "Investment cost"], ["history", "Estimate history"], ["intensity", "Reserve intensity"], ["recovery", "Recovery factor"], ["wells", "Wells"], ["ratios", "GOR and water cut"], ["curve", "Type curve"], ["pt", "Pressure and temperature"], ["table", "Peer table"]];
 export const START = () => ({ tab: "profiles", countries: ["NCS", "UKCS"], product: "oe", basis: "absolute", threshold: .05, x: "years_on", colour: "hc_type", filters: { min_years: 3, include_missing: true }, each: true, log: false, rf: "oil", active: false, ratio: "water_cut", extra: ["mine"], picked: [], at: null, creaming: "oe",
-  own: { recoverable: 50, inplace: null, start: null, statistic: "p50", rescale: true }, cost: { currency: "NOK", fx: 10, inflation: false, metric: "per_recoverable_boe", history: "investment_million" } });
+  own: { recoverable: 50, inplace: null, start: null, statistic: "p50", rescale: true }, cost: { currency: "NOK", fx: 10, metric: "per_recoverable_boe", history: "investment_million" } });
 
 const request = (b) => ({ countries: b.countries, product: b.product, basis: b.basis, threshold: b.threshold, filters: b.filters, ptUpload: state.files.pt, own: { ...b.own, profile: state.files.profile } });
 
@@ -38,7 +39,9 @@ export function benchmarkView(main) {
 
   // A choice of single discoveries appears once they are shown.
   const which = el("div", { class: "control", hidden: true });
+  const sizer = el("div", { hidden: true }, scales(() => { if (b.extra.includes("discoveries")) load(); else if (data) { show(); headline(); } }, ["volume_scale", "capex_scale"]));
   const chooser = () => {
+    sizer.hidden = !b.extra.includes("discoveries") && !(b.extra.includes("mine") && state.mine.length);
     which.hidden = !b.extra.includes("discoveries") || !found;
     if (!which.hidden && !which.childElementCount) which.replaceChildren(many("Which discoveries", [...found].sort((p, q) => short(p.name).localeCompare(short(q.name), "nb")).map((d) => [d.id, short(d.name)]), b.picked, (v) => { b.picked = v; show(); headline(); }, "All that match the filters"));
   };
@@ -50,7 +53,8 @@ export function benchmarkView(main) {
     select("Colour by", Object.entries(COLOURS), b.colour, set("colour", false)),
     select("Production starts at", [[0, "First production"], [.05, "5% of peak"], [.1, "10% of peak"], [.25, "25% of peak"]], b.threshold, set("threshold"))));
 
-  settings.append(minePanel(() => { if (state.mine.length && !b.extra.includes("mine")) { b.extra = [...b.extra, "mine"]; benchmarkView(main); } else if (data) { show(); headline(); } }));
+  settings.append(minePanel(() => { if (state.mine.length && !b.extra.includes("mine")) { b.extra = [...b.extra, "mine"]; benchmarkView(main); } else if (data) { show(); headline(); chooser(); } }));
+  settings.append(sizer);
   if (b.filters.fields) settings.append(el("div", { class: "note" }, `Comparing ${fieldLabel(b.like)} with its ${b.filters.fields.length - 1} closest analogues. `, el("button", { type: "button", class: "plain", onclick: () => { b.countries = START().countries; b.filters = START().filters; benchmarkView(main); } }, "Back to all fields")));
 
   /** Open discoveries and own cases as rows like those of the fields. Discoveries follow the filters that SODIR's data can answer. */
@@ -58,12 +62,12 @@ export function benchmarkView(main) {
     const how = { product: b.product, basis: b.basis, threshold: b.threshold }, f = b.filters, within = (v, r) => !r || (isNumber(v) && v >= r[0] && v <= r[1]), up = (v) => (v ? String(v).toUpperCase() : "UNKNOWN");
     const open = !b.extra.includes("discoveries") || !found ? [] : found.filter((d) => (b.picked.length ? b.picked.includes(d.id) : (!f.hc_type || f.hc_type.includes(up(d.hc_type))) && (!f.area || f.area.includes(up(d.area))) && within(d.oe, f.recoverable)))
       .map((d) => measures({ key: "DISC::" + d.id, id: d.id, kind: "discovery", country: "Open discovery", label: short(d.name), full: d.name, hc_type: up(d.hc_type), area: up(d.area), status: d.status, operator: d.operator, discovery_year: d.year, recoverable_oil: d.oe - (d.gas ?? 0), recoverable_gas: d.gas, recoverable_oe: d.oe, capex_mnok: d.capex, modelled_wells: d.wells, profile: (d.profile ?? []).map((p) => ({ ...p, wells: d.wells })) }, how));
-    const own = b.extra.includes("mine") ? state.mine.map((c) => measures(c, how)) : [];
+    const own = b.extra.includes("mine") ? state.mine.map((c) => measures(scaledCase(c, scale("volume"), scale("capex")), how)) : [];
     return { open, own, all: [...open, ...own] };
   }
   function headline() {
     const text = document.getElementById("insight"), inside = data.peers.some((p) => p.fldName === focusKey()), x = extras();
-    text.textContent = data.insight + (inside ? "" : ` ${fieldLabel(state.field)} is outside this peer group, so it is not highlighted.`) + (x.all.length ? ` Also shown: ${[x.open.length ? `${x.open.length} open ${x.open.length === 1 ? "discovery" : "discoveries"}` : null, x.own.length ? `${x.own.length} of your cases` : null].filter(Boolean).join(" and ")}. They never count in the medians.` : "");
+    text.textContent = data.insight + (inside ? "" : ` ${fieldLabel(state.field)} is outside this peer group, so it is not highlighted.`) + (x.all.length ? ` Also shown: ${[x.open.length ? `${x.open.length} open ${x.open.length === 1 ? "discovery" : "discoveries"}` : null, x.own.length ? `${x.own.length} of your cases` : null].filter(Boolean).join(" and ")}. They never count in the medians.${isScaled() ? ` Their resources are at ${pct(scale("volume"))} and their investment at ${pct(scale("capex"))}.` : ""}` : "");
   }
 
   function top() {
@@ -75,7 +79,7 @@ export function benchmarkView(main) {
     const pickMany = (key, label) => many(label, o[key], f[key] || [], put(key));
     filters.append(el("details", { class: "filters", open: innerWidth > 900 }, el("summary", {}, summary()), el("div", { class: "controls" },
       pickMany("hc_type", "Hydrocarbon phase"), pickMany("area", "Area"), pickMany("drainage_strategy", "Drainage strategy"), pickMany("status", "Status"), pickMany("formations", "Producing formation"), pickMany("groups", "Group"),
-      pickMany("lithology", "Lithology"), pickMany("development_type", "Development type"), pickMany("sub_area", "Sub-area"),
+      pickMany("lithology", "Lithology"), pickMany("development_type", "Development type"), pickMany("build", "Host or tieback"), pickMany("sub_area", "Sub-area"),
       select("Pressure regime", [["", "Any"], ["Non-HPHT (stated)", "Stated non-HPHT"], ["HPHT (stated)", "Stated HPHT"]], f.hpht || "", (v) => put("hpht")(v || null)),
       range("In place, million Sm³ o.e.", f.inplace, [0, r.inplace], put("inplace")), range("Recoverable, million Sm³ o.e.", f.recoverable, [0, r.recoverable], put("recoverable")),
       range("Production start", f.start, [r.start_min, r.start_max], put("start")), numberInput("Minimum years on production", f.min_years, put("min_years"), { min: 0, max: 60, step: 1 }),
@@ -84,6 +88,9 @@ export function benchmarkView(main) {
   }
   const summary = () => `${b.filters.fields ? `Closest analogues of ${fieldLabel(b.like)}` : "Peer group"}: ${data.peers.length} fields, ${new Set(data.profiles.map((p) => p.fldName)).size} with this measure`;
   const pick = (key) => { if (String(key).startsWith("MINE::")) return; if (String(key).startsWith("DISC::")) { scrollTo(0, 0); return go({ space: "tieback", target: key.slice(6) }); } const [db, ...rest] = key.split("::"); go({ db, field: rest.join("::") }); };
+
+  /** A shortcut to the peer filter that matters most for cost and time. */
+  const buildPick = (label) => select(label, [["", "All fields"], ["Subsea tieback", "Subsea tiebacks only"], ["Own platform or floater", "Own platform or floater only"]], b.filters.build?.length === 1 ? b.filters.build[0] : "", (v) => { if (v) b.filters.build = [v]; else delete b.filters.build; benchmarkView(main); });
 
   function content() {
     const peers = data.peers, key = focusKey(), me = peers.find((p) => p.fldName === key), x = extras(), openRows = x.open.map((e) => e.row), ownRows = x.own.map((e) => e.row), withOwn = [...peers, ...ownRows], everything = [...peers, ...openRows, ...ownRows];
@@ -125,8 +132,10 @@ export function benchmarkView(main) {
             strips(peers, at, at.kind === "discovery" ? METRICS.slice(0, 1) : METRICS, name) || el("p", { class: "empty" }, "Fewer than four fields report these measures. Widen the peer group."))];
       },
 
-      check: () => realityCheck({ rows: [...ownRows, ...(me && me.country === "NCS" ? [me] : [])], peers, name, redraw: show, addOwn: () => { const panel = main.querySelector(".mine"); panel.open = true; panel.scrollIntoView({ block: "center", behavior: "smooth" }); },
-        costs: () => { const asked = JSON.stringify([b.countries, b.filters]); if (spent?.asked !== asked) spent = { asked, load: api("investment", { ...request(b), own: undefined, currency: "NOK" }).then((d) => today(d.annual, state.meta.year)).catch(() => new Map()) }; return spent.load; } }),
+      check: () => realityCheck({ rows: [...ownRows, ...(me && me.country === "NCS" ? [me] : [])], peers, name, build: buildPick("Analogues from"), redraw: show, addOwn: () => { const panel = main.querySelector(".mine"); panel.open = true; panel.scrollIntoView({ block: "center", behavior: "smooth" }); },
+        costs: () => { const asked = JSON.stringify([b.countries, b.filters, { ...prices }, state.files.index?.name]); if (spent?.asked !== asked) spent = { asked, load: api("investment", { ...request(b), own: undefined, currency: "NOK", ...priceBody() }).then((d) => totals(d.annual)).catch(() => new Map()) }; return spent.load; } }),
+
+      schedule: () => schedule({ peers, own: ownRows, focusKey, pick }),
 
       history: () => history({ peers, focusKey, pick }),
 
@@ -192,16 +201,16 @@ export function benchmarkView(main) {
       table: () => [table("Peer table", everything, { on: focus, limit: 60, cells: { fldName: name }, percent: ["rf_oil", "rf_gas", "rf_oe", "cum_water_cut"], columns: ["fldName", "country", "hc_type", "area", "status", "operator", "drainage_strategy", "formations_text", "groups_text", "main_age", "main_lithology", "depth_mid_m", "hpht_label", "development_type", "pressure_bar", "temperature_c", "start_year", "years_on_production", "peak_year", "cum_oe", "recoverable_oe",
         "remaining_oe", "inplace_oe", "rf_oil", "rf_gas", "rf_oe", "producers_drilled", "producers_active", "injectors_drilled", "injectors_active", "injector_producer_ratio", "reserves_per_producer", "peak_offtake_pct", "cum_water_cut", "concept_text", "sub_area"] })],
     };
-    return [...warnings(data.warnings), both ? el("p", { class: "quiet" }, "UK gas is gas sent to pipeline and UK oil equivalent leaves out NGL, so UK and Norwegian volumes are not fully like for like. UK reserves, wells and costs are not published at field level.") : null, views[b.tab](), ["pt", "cost", "size", "check", "history"].includes(b.tab) ? null : method()];
+    return [...warnings(data.warnings), both ? el("p", { class: "quiet" }, "UK gas is gas sent to pipeline and UK oil equivalent leaves out NGL, so UK and Norwegian volumes are not fully like for like. UK reserves, wells and costs are not published at field level.") : null, views[b.tab](), ["pt", "cost", "size", "check", "history", "schedule"].includes(b.tab) ? null : method()];
   }
 
   function cost(peers, cat, colourName, name, focus, key, byName, both, extra) {
     const c = b.cost, holder = el("div"), set = (k) => (v) => { c[k] = v; run(); };
     const metrics = { investment_million: ["Total investment", "money"], per_recoverable_boe: ["Investment per recoverable boe", "boe"], per_produced_boe: ["Investment per produced boe", "boe"], per_development_well_million: ["Field investment per development well", "money"], per_producer_million: ["Field investment per producer", "money"] };
-    const run = () => into(holder, () => api("investment", { ...request(b), own: undefined, cutoff: c.cutoff, currency: c.currency, fx: c.fx, inflation: c.inflation, baseYear: c.base ?? state.meta.year - 1, index: state.files.index }), (d) => {
-      const controls = el("div", { class: "controls" }, select("Costs up to", d.years || [], c.cutoff ?? d.cutoff, set("cutoff")), select("Currency", ["NOK", "USD", "EUR", "GBP"], c.currency, set("currency")), c.currency === "NOK" ? null : numberInput(`NOK per ${c.currency}, your rate`, c.fx, set("fx"), { min: .000001 }),
-        select("Measure", Object.entries(metrics).map(([k, v]) => [k, v[0]]), c.metric, set("metric")), check("Adjust for inflation", c.inflation, set("inflation")), c.inflation ? numberInput("Price level of year", c.base ?? state.meta.year - 1, set("base"), { min: 1900, max: 2200, step: 1 }) : null);
-      const index = c.inflation ? [upload("index", "Choose inflation index", ".csv,.xlsx", run), el("p", { class: "quiet" }, "Columns: year, index. Include every investment year and the reference year. No index is built in.")] : null;
+    const run = () => into(holder, () => api("investment", { ...request(b), own: undefined, cutoff: c.cutoff, currency: c.currency, fx: c.fx, ...priceBody() }), (d) => {
+      const controls = el("div", { class: "controls" }, buildPick("Compare with"), select("Costs up to", d.years || [], c.cutoff ?? d.cutoff, set("cutoff")), select("Currency", ["NOK", "USD", "EUR", "GBP"], c.currency, set("currency")), c.currency === "NOK" ? null : numberInput(`NOK per ${c.currency}, your rate`, c.fx, set("fx"), { min: .000001 }),
+        select("Measure", Object.entries(metrics).map(([k, v]) => [k, v[0]]), c.metric, set("metric")), priceControls(run));
+      const index = prices.mode === "file" ? [upload("index", "Choose inflation index", ".csv,.xlsx", run), el("p", { class: "quiet" }, "Columns: year, index. Include every investment year and the year of the price level.")] : null;
       if (!d.years) return note("None of the fields in this peer group has published investment. UK field costs are not published.");
       if (d.needs) return [controls, index, note("Choose an inflation index file to see constant-price costs.")];
       const rate = c.currency === "NOK" ? 1 : c.fx, added = extra.all.map((e) => e.row).filter((r) => r.capex_mnok > 0).map((r) => { const m = r.capex_mnok / rate; return { ...r, investment_million: m, per_recoverable_boe: r.recoverable_oe > 0 ? m / (r.recoverable_oe * 6.28981) : null, per_producer_million: r.kind === "mine" && r.producers_drilled > 0 ? m / r.producers_drilled : null }; });
@@ -209,12 +218,14 @@ export function benchmarkView(main) {
       const histories = { investment_million: ["Annual investment", money], cumulative_million: ["Cumulative investment", money], per_annual_boe: ["Annual investment per boe produced that year", `${d.currency} per boe`] }, groups = d3.group(d.annual, (r) => r.fldName);
       return [warnings(d.warnings), controls, index, kpis([[fieldLabel(key, both), me ? smart(me[c.metric]) : "—", unit], ["Peer median", smart(d3.median(values)), unit], ["Fields with this measure", String(values.length)]]),
         el("div", { class: "grid" }, ranking({ title: label, subtitle: unit, rows: shown, value: c.metric, name, color: cat.color, focus, unit }), spread({ title: `${label} by ${colourName}`, unit, rows: shown, value: c.metric, cat, name, focus, onpick: (r) => pick(r.fldName) })),
-        added.length ? el("p", { class: "quiet" }, `Investment for open discoveries is this app's rough estimate in today's money${added.some((r) => r.kind === "mine") ? ", and My data is as entered" : ""}. Field figures are ${d.price_basis} and cover the whole field life, so older fields look cheaper than they would today.`) : null,
+        added.length ? el("p", { class: "quiet" }, `Investment for open discoveries is this app's rough estimate in today's money${added.some((r) => r.kind === "mine") ? ", and My data is as entered" : ""}. Field figures are ${d.price_basis === "as reported" ? "as reported, so older fields look cheaper than they would today" : `in ${d.price_basis}`}, and cover the whole field life.`) : null,
+        scatter({ title: "Investment against size", subtitle: "Lines show the same investment per boe. Points below a line cost less than it.", height: 440, rows: shown.filter((r) => r.recoverable_oe > 0 && r.investment_million > 0).map((r) => ({ ...r, investment_billion: r.investment_million / 1000 })), x: { key: "recoverable_oe", log: true, label: "Recoverable, million Sm³ o.e." }, y: { key: "investment_billion", log: true, label: `Investment, billion ${d.currency}, ${d.price_basis}` }, cat, name, focus, onpick: (r) => pick(r.fldName),
+          info: (r) => [`${smart(r.investment_million / (r.recoverable_oe * 6.28981))} ${d.currency} per boe`, r.build], refs: [50, 100, 200].map((k) => k / rate).map((k) => ({ name: `${smart(k)} ${d.currency} per boe`, points: [[1e-3, k * 6.28981e-6], [1e5, k * 6.28981e2]] })) }),
         segment("Investment history", Object.entries(histories).map(([k, v]) => [k, v[0]]), c.history, set("history")),
         lines({ title: histories[c.history][0], subtitle: "A break in a line is a year without a report, not zero spending.", height: 420, unify: false, onpick: pick, y: { label: histories[c.history][1] }, x: { key: "year" }, data: d.annual, legend: [...(me ? [{ name: fieldLabel(key, both), color: FOCUS }] : []), ...cat.legend()],
           series: [...groups].map(([f, v]) => ({ name: fieldLabel(f, both), key: f, color: f === key ? FOCUS : cat.color(byName.get(f)), faint: f !== key, width: f === key ? 3.2 : undefined, points: gaps(v.map((r) => [r.year, r[c.history]])) })).sort((p, q) => (p.key === key) - (q.key === key)) }),
         table("Investment by field", d.summary, { on: focus }), csvButton("Download annual costs", "investment_history", d.annual),
-        how("SODIR reports gross field investment in nominal million NOK. It is not operating cost, and it includes facilities, so cost per well is not a drilling cost.", "1 Sm³ o.e. = 6.28981 boe. Investment per produced boe uses production up to the chosen year; per recoverable boe uses the latest recoverable estimate.", "The current year is left out. Reported zeros and negative corrections are kept, and missing years are never filled.", "Your exchange rate is applied to every year. It is not a historical conversion.")];
+        how(prices.mode === "none" ? "Amounts are as SODIR reports them, in the money of each year." : prices.mode === "file" ? "Each year's investment is moved to the chosen price year with your index." : `Each year's investment is moved to the chosen price year. ${prices.mode === "cpi" ? priceNote : ""}`, "A subsea tieback here is a field described as tied back that has no platform or floating unit of its own in SODIR's facility list.", "SODIR reports gross field investment. It is not operating cost, and it includes facilities, so cost per well is not a drilling cost.", "1 Sm³ o.e. = 6.28981 boe. Investment per produced boe uses production up to the chosen year; per recoverable boe uses the latest recoverable estimate.", "The current year is left out. Reported zeros and negative corrections are kept, and missing years are never filled.", "Your exchange rate is applied to every year. It is not a historical conversion.")];
     }, { keep: true });
     run();
     return holder;

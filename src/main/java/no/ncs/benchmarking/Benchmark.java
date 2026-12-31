@@ -133,7 +133,7 @@ final class Benchmark {
         boolean keep = !Boolean.FALSE.equals(f.get("include_missing"));
         double minYears = f.num("min_years"), on = m.num("years_on_production");
         return in(f, "countries", m.str("country")) && in(f, "hc_type", m.str("hc_type")) && in(f, "area", m.str("area")) && in(f, "drainage_strategy", m.str("drainage_strategy"))
-            && in(f, "status", m.str("status")) && in(f, "development_type", m.str("development_type")) && in(f, "sub_area", m.str("sub_area"))
+            && in(f, "status", m.str("status")) && in(f, "development_type", m.str("development_type")) && in(f, "build", m.str("build")) && in(f, "sub_area", m.str("sub_area"))
             && anyIn(f, "formations", m) && anyIn(f, "groups", m) && anyIn(f, "lithology", m)
             && range(f, "inplace", m.num("inplace_oe"), keep) && range(f, "recoverable", m.num("recoverable_oe"), keep) && range(f, "start", m.num("start_year"), false)
             && (!(minYears > 0) || on >= minYears) && (f.str("hpht") == null || f.str("hpht").equals(m.str("hpht_label")));

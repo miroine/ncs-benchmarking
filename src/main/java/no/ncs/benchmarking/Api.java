@@ -84,6 +84,7 @@ final class Api {
             case "tieback" -> tieback(q);
             case "surroundings" -> surroundings(q);
             case "revisions" -> revisions();
+            case "schedule" -> schedule();
             default -> null;
         };
     }
@@ -302,6 +303,41 @@ final class Api {
 
     // ------------------------------------------------------------------ benchmark
 
+    /** Subsea tiebacks are fields described as tied back that have no platform or floating unit of their own. */
+    static String build(Row m, java.util.Set<String> surface, String field) {
+        if (surface.contains(field)) return "Own platform or floater";
+        if (m.list("concept").contains("Subsea tie-back")) return "Subsea tieback";
+        var type = m.str("development_type", "Not stated");
+        return type.equals("Not stated") ? type : type.startsWith("Subsea") ? "Subsea, host not stated" : "Own platform or floater";
+    }
+
+    private void builds(Map<String, Row> fields, List<String> warnings) {
+        java.util.Set<String> surface = java.util.Set.of();
+        try { surface = shelf.withSurface(); } catch (Unavailable e) { warnings.add("Tiebacks are told apart by SODIR's descriptions only. " + e.getMessage()); }
+        for (var e : fields.entrySet()) { var name = e.getKey().replace("NCS::", ""); e.getValue().put("build", build(e.getValue(), surface, name)); }
+    }
+
+    /** Discovery, plan approval and first production of every Norwegian field, and how long today's open discoveries have waited. */
+    private Object schedule() {
+        var warnings = new ArrayList<String>();
+        var overview = sodir.load("overview", warnings);
+        var fields = new LinkedHashMap<>(master(overview, tables(warnings, "reserves", "inplace", "yearly", "wells", "description"), List.of(), .05));
+        builds(fields, warnings);
+        var found = new LinkedHashMap<String, Double>();
+        List<Row> open = List.of();
+        try {
+            for (var d : shelf.discoveries()) if (d.str("field") != null && d.has("year")) found.merge(d.str("field"), d.num("year"), Math::min);
+            open = shelf.discoveries().stream().filter(d -> Tieback.open(d, false) && d.has("year")).map(d -> Row.of("id", d.get("id"), "name", d.str("name"), "discovery_year", d.num("year"), "oe", d.num("oe"), "hc_type", d.str("hc_type"), "area", d.str("area"), "operator", d.str("operator"))).toList();
+        } catch (Unavailable e) { warnings.add("Discovery years come from SODIR's descriptions only. " + e.getMessage()); }
+        var rows = fields.entrySet().stream().map(e -> {
+            var m = e.getValue();
+            var row = Row.of("fldName", "NCS::" + e.getKey(), "discovery_year", found.getOrDefault(e.getKey(), m.num("discovery_year")), "pdo_year", m.num("pdo_year"), "first_year", m.num("first_reported_year"));
+            for (var c : List.of("build", "hc_type", "area", "status", "operator", "recoverable_oe", "water_depth_min_m")) row.put(c, m.get(c));
+            return row;
+        }).toList();
+        return Row.of("warnings", warnings, "year", openYear(), "fields", rows, "open", open);
+    }
+
     private record Peers(Map<String, Row> all, Map<String, Row> chosen, List<Row> yearly, List<Row> wells) {}
 
     private Peers peers(Row q, List<String> warnings) {
@@ -321,6 +357,7 @@ final class Api {
                 for (var d : shelf.discoveries()) if (d.str("field") != null && d.has("year")) found.merge("NCS::" + d.str("field"), d.num("year"), Math::min);
                 found.forEach((field, year) -> { if (all.containsKey(field)) all.get(field).put("discovery_year", year); });
             } catch (Unavailable e) { warnings.add("Discovery years come from SODIR's descriptions only. " + e.getMessage()); }
+            builds(all, warnings);
             yearly.addAll(prefix(t.get("yearly"), "fldName"));
             wells = prefix(t.get("wells"), "wlbField");
         } catch (Unavailable e) { warnings.add("NCS fields are missing from this comparison. " + e.getMessage()); }
@@ -356,7 +393,7 @@ final class Api {
         var used = profiles.stream().map(r -> r.str("fldName")).collect(Collectors.toSet());
         var reason = switch (basis) { case "per_well" -> "No verified annual producing-well count"; case "pct_recoverable" -> "No usable recoverable volume"; case "pct_inplace" -> "No usable in-place volume"; default -> "No reported positive production for this product"; };
         var options = new Row();
-        for (var c : List.of("hc_type", "area", "drainage_strategy", "status", "formations", "groups", "lithology", "development_type", "sub_area")) options.put(c, values(peers.all().values(), c));
+        for (var c : List.of("hc_type", "area", "drainage_strategy", "status", "formations", "groups", "lithology", "development_type", "build", "sub_area")) options.put(c, values(peers.all().values(), c));
         var rows = List.copyOf(peers.all().values());
         var answer = Row.of("warnings", warnings, "unit", unit, "peers", keyed(peers.chosen()), "profiles", profiles, "envelope", envelope, "insight", Benchmark.insight(peers.chosen().values(), envelope, basis, unit),
             "ratios", Benchmark.ratios(peers.yearly(), peers.all(), openYear(), peers.chosen().keySet()), "options", options,
@@ -389,16 +426,17 @@ final class Api {
         var currency = q.str("currency", "NOK");
         double fx = currency.equals("NOK") ? 1 : q.num("fx");
         var file = Upload.from(q.get("index"));
-        boolean real = Boolean.TRUE.equals(q.get("inflation"));
-        if (real && file == null) return Row.of("warnings", warnings, "needs", "index", "years", years, "cutoff", cutoff, "summary", List.of(), "annual", List.of());
+        var mode = q.str("prices", "none");
+        boolean real = !mode.equals("none");
+        if (mode.equals("file") && file == null) return Row.of("warnings", warnings, "needs", "index", "years", years, "cutoff", cutoff, "summary", List.of(), "annual", List.of());
         var eligible = mine.stream().filter(r -> r.num("year") <= cutoff).toList();
         if (eligible.stream().filter(r -> r.num("year") == cutoff).allMatch(r -> r.num("nominal_mnok") == 0)) warnings.add("Every reported investment in " + cutoff + " is zero. SODIR zeros can be placeholders, so spending may not have been zero.");
-        var result = Investments.benchmark(Investments.adjust(eligible, fx, real ? Investments.priceIndex(file) : null, base), peers.chosen(), peers.yearly(), peers.wells(), cutoff);
+        var result = Investments.benchmark(Investments.adjust(eligible, fx, !real ? null : mode.equals("file") ? Investments.priceIndex(file) : Investments.prices(mode, q.has("later") ? q.num("later") : 3, q.has("extra") ? q.num("extra") : 0), base), peers.chosen(), peers.yearly(), peers.wells(), cutoff);
         long gaps = result.summary().values().stream().filter(r -> r.num("missing_investment_years") > 0).count();
         if (gaps > 0) warnings.add(gaps + " field(s) have gaps in their investment history. Totals add only the reported years.");
-        var price = real ? "constant " + base : "nominal";
+        var price = real ? base + " prices" : "as reported";
         for (var rows : List.of(result.summary().values(), result.annual())) for (var r : rows) r.with("currency", currency).with("price_basis", price).with("nok_per_currency_unit", fx).with("reference_year", real ? base : null);
-        return Row.of("warnings", warnings, "years", years, "cutoff", cutoff, "suggested", suggested, "price_basis", price, "currency", currency, "summary", keyed(result.summary()), "annual", result.annual());
+        return Row.of("warnings", warnings, "years", years, "cutoff", cutoff, "suggested", suggested, "price_basis", price, "cpi_last", Investments.CPI_LAST, "currency", currency, "summary", keyed(result.summary()), "annual", result.annual());
     }
 
     // ------------------------------------------------------------------ analogues and tiebacks
@@ -438,7 +476,7 @@ final class Api {
         var trends = trends(warnings);
         int year = today().getYear();
         var chosen = new LinkedHashMap<Integer, Row>();
-        var open = shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).toList();
+        var open = shelf.discoveries().stream().filter(d -> Tieback.open(d, unlikely)).map(d -> Value.scaled(d, deck)).toList();
         var rows = open.stream().map(d -> {
             var row = new Row(d);
             row.remove("rings");
@@ -556,14 +594,16 @@ final class Api {
             if (!(lon >= -15 && lon <= 45 && lat >= 54 && lat <= 82)) throw new IllegalArgumentException("Choose a point on the Norwegian shelf.");
             target = Row.of("lon", lon, "lat", lat, "hc_type", q.str("fluid"), "name", null, "oe", q.has("oe") ? q.num("oe") : Double.NaN);
         }
-        var around = target;
         var deck = Value.deck(q.get("deck"));
+        // A volume typed in for a map point is used as it is.
+        if (q.has("id")) target = Value.scaled(target, deck);
+        var around = target;
         int year = today().getYear();
         var trends = trends(warnings);
         var hosts = Tieback.hosts(target, shelf.hosts(), trends, radius);
         for (var h : hosts) { h.putAll(Value.of(around, h, deck, year)); h.putAll(Value.range(around, h, h, deck, year)); }
         for (var h : hosts) h.put("swings", Value.swings(around, h, deck, year));
-        var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, NEIGHBOUR_KM)).map(d -> new Row(d).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
+        var near = shelf.discoveries().stream().filter(d -> d.num("id") != around.num("id") && Tieback.open(d, false) && Shelf.km(around, d) <= Math.min(radius, NEIGHBOUR_KM)).map(d -> new Row(Value.scaled(d, deck)).with("km", Shelf.km(around, d))).sorted(Comparator.comparingDouble(r -> r.num("km"))).toList();
         // A discovery is compared on what SODIR publishes for it: size, fluid and place.
         List<Row> alike = List.of();
         try {

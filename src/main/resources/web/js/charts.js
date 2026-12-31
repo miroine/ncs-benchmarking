@@ -450,7 +450,7 @@ export function strips(rows, current, metrics, name, tail = null) {
       const w = entry.contentRect.width;
       if (!w) return;
       const sx = (m.log ? d3.scaleLog() : d3.scaleLinear()).domain(tail && has ? d3.extent([list[0][m.key], list.at(-1)[m.key], mine]) : [list[0][m.key], list.at(-1)[m.key]]).range([7, w - 7]);
-      if (sx.domain()[0] === sx.domain()[1]) return;
+      if (sx.domain()[0] === sx.domain()[1]) sx.domain(m.log ? [sx.domain()[0] / 2, sx.domain()[0] * 2] : [sx.domain()[0] - 1, sx.domain()[0] + 1]);
       const svg = d3.create("svg").attr("viewBox", `0 0 ${w} 30`).attr("aria-hidden", "true");
       svg.append("line").attr("x1", 0).attr("x2", w).attr("y1", 15).attr("y2", 15).style("stroke", "var(--line)");
       if (tail) { const [a, z] = [tail, 1 - tail].map((q) => sx(d3.quantile(list, q, (r) => r[m.key]))); svg.append("rect").attr("x", a).attr("width", Math.max(2, z - a)).attr("y", 6).attr("height", 18).attr("rx", 2).style("fill", SERIES[0]).attr("opacity", .18); }

@@ -116,10 +116,19 @@ final class Shelf {
 
     private static double or(double v) { return Double.isNaN(v) ? -1 : v; }
 
+    /** Fields that have, or once had, a platform or floating unit of their own. */
+    java.util.Set<String> withSurface() {
+        return facilities().stream().map(f -> (Row) f.get("attributes")).filter(a -> "Y".equals(a.str("fclSurface")) && "FIELD".equals(a.str("fclBelongsToKind")) && a.str("fclBelongsToName") != null)
+            .map(a -> a.str("fclBelongsToName")).collect(java.util.stream.Collectors.toSet());
+    }
+
+    private List<Row> facilities() {
+        return cache.get("shelf:facilities", DAY, null, () -> all("facilities", FACILITIES, "fclName,fclKind,fclPhase,fclFunctions,fclSurface,fclWaterDepth,fclStartupDate,fclDesignLifetime,fclBelongsToName,fclBelongsToKind,fclCurrentOperatorName,fclNationCode2,fclFactPageUrl", true));
+    }
+
     /** Surface facilities in service that SODIR lists with processing. */
     List<Row> hosts() {
-        return cache.get("shelf:hosts", DAY, null, () -> all("facilities", FACILITIES, "fclName,fclKind,fclPhase,fclFunctions,fclSurface,fclWaterDepth,fclStartupDate,fclDesignLifetime,fclBelongsToName,fclBelongsToKind,fclCurrentOperatorName,fclNationCode2,fclFactPageUrl", true)
-            .stream().filter(f -> isHost((Row) f.get("attributes"))).map(f -> {
+        return cache.get("shelf:hosts", DAY, null, () -> facilities().stream().filter(f -> isHost((Row) f.get("attributes"))).map(f -> {
                 var a = (Row) f.get("attributes");
                 boolean norwegian = "NO".equals(a.str("fclNationCode2", "NO"));
                 return Row.of("facility", a.str("fclName"), "kind", a.str("fclKind"), "field", norwegian ? a.str("fclBelongsToName") : null, "nation", a.str("fclNationCode2"), "operator", a.str("fclCurrentOperatorName"),

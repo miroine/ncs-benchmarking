@@ -42,6 +42,27 @@ final class Investments {
         return out;
     }
 
+    static final int CPI_LAST = 2025;
+    private static final TreeMap<Integer, Double> CPI = priceIndex(new Upload("consumer_prices.csv", Web.resource("/data/consumer_prices.csv").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+    /**
+     * Price levels for every year from 1960 to 2100. "cpi" follows Statistics Norway's consumer prices and grows at `later` % after its last full year;
+     * "rate" grows at `later` % throughout. `extra` % a year comes on top, for costs that rise faster or slower than that.
+     */
+    static TreeMap<Integer, Double> prices(String mode, double later, double extra) {
+        if (!(later >= -20 && later <= 50) || !(extra >= -20 && extra <= 50)) throw new IllegalArgumentException("Yearly price growth must be between -20% and 50%.");
+        var out = new TreeMap<Integer, Double>();
+        for (int y = 1960; y <= 2100; y++) {
+            double base = switch (mode) {
+                case "cpi" -> y <= CPI_LAST ? CPI.get(y) : CPI.get(CPI_LAST) * Math.pow(1 + later / 100, y - CPI_LAST);
+                case "rate" -> Math.pow(1 + later / 100, y - CPI_LAST);
+                default -> throw new IllegalArgumentException("Unknown price adjustment.");
+            };
+            out.put(y, base * Math.pow(1 + extra / 100, y - CPI_LAST));
+        }
+        return out;
+    }
+
     static List<Row> adjust(List<Row> data, double nokPerUnit, Map<Integer, Double> index, int baseYear) {
         if (!(nokPerUnit > 0) || !Double.isFinite(nokPerUnit)) throw new IllegalArgumentException("The FX rate must be a positive number of NOK per currency unit.");
         if (index != null) {

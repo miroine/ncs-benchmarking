@@ -23,7 +23,7 @@ final class Answers {
     private record Kept(Answer answer, long version, String day, Instant made) {}
 
     /** Questions whose answer depends only on public data and the settings sent along. */
-    private static final List<String> PATHS = List.of("fields", "benchmark", "discoveries", "revisions", "analogues", "tieback");
+    private static final List<String> PATHS = List.of("fields", "benchmark", "discoveries", "revisions", "schedule", "analogues", "tieback");
     private static final int MOST = 60, LONGEST = 2000;
 
     /** What the opening views ask for. The browser test checks that the page still asks exactly this. */
@@ -35,6 +35,7 @@ final class Answers {
         out.put("benchmark", "{\"countries\":[\"NCS\",\"UKCS\"],\"product\":\"oe\",\"basis\":\"absolute\",\"threshold\":0.05,\"filters\":{\"min_years\":3,\"include_missing\":true},\"own\":{\"recoverable\":50,\"inplace\":null,\"start\":null,\"statistic\":\"p50\",\"rescale\":true}}");
         out.put("discoveries", "{\"unlikely\":false,\"deck\":{}}");
         out.put("revisions", "{}");
+        out.put("schedule", "{}");
         return out;
     }
 

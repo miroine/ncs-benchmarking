@@ -299,3 +299,7 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .verdict.ok { color: var(--accent); }
 .partners { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 4px 0 10px; }
 .names { display: flex; flex-wrap: wrap; gap: 2px 14px; white-space: normal; min-width: 300px; }
+.scales { display: flex; flex-wrap: wrap; gap: 8px 34px; align-items: end; margin: 14px 0 6px; }
+.scales label { display: grid; gap: 4px; width: min(230px, 100%); font-size: 14.5px; color: var(--soft); }
+.scales span { display: flex; justify-content: space-between; } .scales output { color: var(--ink); font-weight: 500; }
+.scales input { width: 100%; accent-color: var(--accent); min-height: 28px; padding: 0; }

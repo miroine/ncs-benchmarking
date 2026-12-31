@@ -50,7 +50,7 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 | `Extract.java`, `Pressure.java`, `Reservoir.java` | Facts from SODIR descriptions, pressure and temperature, reservoir observations |
 | `Shelf.java`, `Analogues.java`, `Tieback.java`, `Value.java` | Positions, discoveries and platforms; field similarity; host screening; rough cost and breakeven |
 | `Benchmark.java`, `Investments.java`, `Economics.java`, `Portfolio.java` | The calculations |
-| `web/js/benchmark.js`, `fields.js`, `tieback.js`, `value.js`, `portfolio.js`, `analogues.js`, `check.js`, `brief.js`, `map.js`, `shelfmap.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
+| `web/js/benchmark.js`, `fields.js`, `tieback.js`, `value.js`, `portfolio.js`, `analogues.js`, `check.js`, `schedule.js`, `brief.js`, `map.js`, `shelfmap.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
 | `web/js/charts.js`, `web/app.css` | Chart library and visual design |
 | `data/` | Curated pressure, temperature and reservoir tables. Edit these to add values |
 
@@ -59,12 +59,15 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 - New in the charts: drag to zoom, select a legend entry to hide it, full screen, PNG and SVG export, 12-month averages, and oil or gas rate against cumulative production.
 - New: the analogue finder (Fields, Analogues). It ranks Norwegian fields on eight traits with weights you set, and can send the closest ones to Benchmark as the peer group.
 - New: tieback screening. It lists discoveries SODIR shows without a development decision and ranks processing platforms by distance, room and reserves left. Room compares the host field's latest full year with its best year. It is a hint, not a capacity.
-- New: rough investment, after-tax value and breakeven for every open discovery and host. All 24 assumptions can be changed on the page, each with its reason. The four cost rates were chosen by hand to land near published Norwegian projects, which the page lists beside the result. For ranking only.
+- New: rough investment, after-tax value and breakeven for every open discovery and host. All 25 assumptions can be changed on the page, each with its reason. The four cost rates were chosen by hand to land near published Norwegian projects, which the page lists beside the result. For ranking only.
 - New in Benchmark: open Norwegian discoveries and your own cases beside the fields. Own cases are typed in, pasted from Excel or read from .csv and .xlsx files. They are read in the browser and never sent to the server. Neither counts in a median or percentile. Discovery profiles and investment are modelled and drawn as such.
 - New: a low-to-high range on breakeven and value, and the chance that a discovery pays, from 500 cases in which volume, investment and prices vary between limits you can set.
 - New: joint projects. Neighbouring discoveries share a line network and one host. The app finds the sets that gain most, and you can choose partners and host yourself.
 - New in Benchmark: a reality check of your own case against its closest analogues, worked out in the browser, and the history of SODIR's yearly estimates for each field.
 - P90 is now the low case and P10 the high case, as is usual in petroleum work. The Streamlit app had them the other way round.
+- New in Benchmark: a schedule view, from discovery to approved plan to first production, by size, area and whether the field is a subsea tieback.
+- Investment is adjusted for inflation with Statistics Norway's consumer prices by default (`data/consumer_prices.csv`, table 14709). You can choose the price year, add extra cost growth, use a fixed rate or your own index, or switch it off. Subsea tiebacks can be compared on their own.
+- New: sliders that scale resources, investment and operating cost of discoveries and your own cases up or down.
 - New: recoverable volume by discovery year, and the running total found over time.
 - Breakeven is an oil price in USD per bbl, with the gas price moved by the same share.
 - New: a one-page A4 field brief (Fields, Brief) to print or save as PDF.

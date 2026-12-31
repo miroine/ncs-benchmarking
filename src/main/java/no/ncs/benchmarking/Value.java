@@ -37,12 +37,25 @@ final class Value {
         ask("co2", "Emissions, kg CO₂ per boe", 5, 0, 100, "Assumed", "Eirin is planned at 3 and Fram Sør at 0.5, both on hosts with power from shore."),
         ask("abex", "Removal, % of investment", 15, 0, 100, "Assumed", "Paid the year after production stops."),
         ask("inflation", "Inflation, %", 2, 0, 20, "Assumed", "Matters only for tax depreciation, which is fixed in nominal money."),
-        ask("volume_low", "Low volume (P90), % of the estimate", 60, 5, 100, "Assumed", "One time in ten the volume is smaller. Benchmark, Estimate history shows how far approved fields have moved; a discovery is less certain than those."),
+        ask("volume_low", "Low volume (P90), % of the estimate", 40, 5, 100, "Fitted", "One time in ten the volume is smaller. Five years after approval, one Norwegian field in ten stood at 36% or less of its first estimate (Benchmark, Estimate history)."),
         ask("volume_high", "High volume (P10), % of the estimate", 150, 100, 500, "Assumed", "One time in ten the volume is larger. The wells stay the same."),
         ask("capex_low", "Low investment, % of the estimate", 80, 20, 100, "Assumed", "One time in ten it costs less."),
         ask("capex_high", "High investment, % of the estimate", 140, 100, 500, "Assumed", "One time in ten it costs more. The published projects differ from the cost rule by up to about this much."),
         ask("price_low", "Low prices, % of the assumed", 70, 5, 100, "Assumed", "One time in ten prices are lower through the whole life. Oil and gas move together."),
-        ask("price_high", "High prices, % of the assumed", 140, 100, 500, "Assumed", "One time in ten prices are higher through the whole life."));
+        ask("price_high", "High prices, % of the assumed", 140, 100, 500, "Assumed", "One time in ten prices are higher through the whole life."),
+        ask("cost_growth", "Cost growth, % a year", 3, -10, 30, "Assumed", "Brings the published projects from their price year to today, to compare them with the cost rule. It does not change the value."),
+        ask("volume_scale", "Resources, % of SODIR's estimate", 100, 10, 300, "Scale", "Scales every discovery's volume up or down. The number of wells follows.").with("scale", true),
+        ask("capex_scale", "Investment, % of the cost rule", 100, 10, 300, "Scale", "Scales wells, templates, lines and host changes alike.").with("scale", true),
+        ask("opex_scale", "Operating cost, %", 100, 10, 300, "Scale", "Scales the fixed operating cost and the tariff.").with("scale", true));
+
+    /** A discovery with its volumes scaled as the reader wants. SODIR's own figure stays in `oe_source`. */
+    static Row scaled(Row discovery, Row deck) {
+        double m = deck.num("volume_scale") / 100;
+        if (m == 1 || !(discovery.num("oe") > 0)) return discovery;
+        var out = new Row(discovery).with("oe_source", discovery.num("oe"));
+        for (var k : List.of("oe", "oil", "gas", "ngl", "condensate")) if (discovery.has(k)) out.put(k, discovery.num(k) * m);
+        return out;
+    }
 
     /** Published plans, to show how near the cost rule comes: wells, km, billion NOK, price year, million boe. */
     static final List<Row> PUBLISHED = List.of(
@@ -85,13 +98,14 @@ final class Value {
     // ------------------------------------------------------------------ cost
 
     static Row cost(int wells, double km, Row deck) {
-        double drill = wells * deck.num("well_cost"), subsea = Math.ceil(wells / 4.0) * deck.num("template_cost"), pipe = km * deck.num("km_cost"), host = deck.num("host_cost");
+        double m = deck.num("capex_scale") / 100, drill = m * wells * deck.num("well_cost"), subsea = m * Math.ceil(wells / 4.0) * deck.num("template_cost"), pipe = m * km * deck.num("km_cost"), host = m * deck.num("host_cost");
         return Row.of("wells", wells, "drilling", drill, "templates", subsea, "flowline", pipe, "host_changes", host, "capex", drill + subsea + pipe + host);
     }
 
     static List<Row> published(Row deck, int year) {
+        var rule = new Row(deck).with("capex_scale", 100.0);
         return PUBLISHED.stream().map(p -> {
-            double now = p.num("published_bn") * Math.pow(1.03, Math.max(0, year - p.num("price_year"))), model = cost((int) p.num("wells"), p.num("km"), deck).num("capex") / 1000;
+            double now = p.num("published_bn") * Math.pow(1 + deck.num("cost_growth") / 100, Math.max(0, year - p.num("price_year"))), model = cost((int) p.num("wells"), p.num("km"), rule).num("capex") / 1000;
             return new Row(p).with("today_bn", now).with("model_bn", model).with("difference", model / now - 1);
         }).toList();
     }
@@ -262,7 +276,7 @@ final class Value {
         double gap = host.num(system + "_gap"), stream = system.equals("gas") ? v[1] : system.equals("liquids") ? v[0] : v[0] + v[1];
         double scale = stream > 0 ? (v[0] + v[1]) / stream : Double.NaN, best = host.num(system + "_best"), life = host.num("years_left");
         var room = gap >= 0 && scale > 0 ? new Room(gap * scale, life > 0 ? (best - gap) * scale : 0, life, baseYear - host.num("last_year")) : Room.fixed(Double.POSITIVE_INFINITY);
-        return new Case(v[0], v[1], deck.num("offtake") / 100, deck.num("decline") / 100, room, (int) Math.round(deck.num("lead")), capex, deck.num("fixed"), deck.num("tariff"), capex * deck.num("abex") / 100, deck.num("co2"),
+        return new Case(v[0], v[1], deck.num("offtake") / 100, deck.num("decline") / 100, room, (int) Math.round(deck.num("lead")), capex, deck.num("fixed") * deck.num("opex_scale") / 100, deck.num("tariff") * deck.num("opex_scale") / 100, capex * deck.num("abex") / 100, deck.num("co2"),
             deck.num("oil"), deck.num("gas"), deck.num("fx"), deck.num("discount") / 100, deck.num("inflation") / 100, Boolean.TRUE.equals(deck.get("standalone")), baseYear, YEARS);
     }
 
@@ -331,7 +345,7 @@ final class Value {
             oil += v[0]; gas += v[1]; wells += own.num("wells"); drilling += own.num("drilling"); templates += own.num("templates");
         }
         var legs = network(members, host);
-        double km = legs.stream().mapToDouble(l -> l.num("km")).sum(), pipe = km * deck.num("km_cost"), changes = deck.num("host_cost"), capex = drilling + templates + pipe + changes;
+        double km = legs.stream().mapToDouble(l -> l.num("km")).sum(), scale = deck.num("capex_scale") / 100, pipe = scale * km * deck.num("km_cost"), changes = scale * deck.num("host_cost"), capex = drilling + templates + pipe + changes;
         var system = systems.size() == 1 ? systems.first() : "oe";
         return new Joint(plan(Row.of("oe", oil + gas, "oil", oil, "gas", gas), host, system, deck, baseYear, capex), Row.of("wells", wells, "km", km, "drilling", drilling, "templates", templates, "flowline", pipe, "host_changes", changes, "capex", capex), legs, system);
     }

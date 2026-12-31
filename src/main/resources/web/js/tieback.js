@@ -2,7 +2,7 @@
 import { state, el, api, fmt, pct, smart, title, isNumber, into, note, warnings, how, table, select, numberInput, check, many, kpis, link } from "./util.js";
 import { categories, scatter } from "./charts.js";
 import { shelfMap, short } from "./shelfmap.js";
-import { deck, assumptions, billion, plain, breakevenText, rangeText, chanceText, priceText, costs, ranges, swings, published, valueNotes } from "./value.js";
+import { deck, assumptions, billion, plain, breakevenText, rangeText, chanceText, priceText, costs, ranges, swings, published, valueNotes, scales, scale } from "./value.js";
 import { go } from "./app.js";
 
 const d3 = window.d3;
@@ -20,7 +20,7 @@ export function tiebackView(main) { return state.target ? one(main) : list(main)
 function list(main) {
   const body = el("div");
   const panel = assumptions(() => load());
-  main.replaceChildren(el("h1", {}, "Where could it tie back?"), panel, body);
+  main.replaceChildren(el("h1", {}, "Where could it tie back?"), scales(() => load()), panel, body);
   const load = () => into(body, () => api("discoveries", { unlikely: pick.unlikely, deck }), (d) => {
     panel.show(d);
     const holder = el("div"), all = d.discoveries, values = (k) => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort();
@@ -29,7 +29,7 @@ function list(main) {
       for (const r of all) { r.breakeven_oil = isNumber(r.breakeven) ? r.breakeven * d.deck.oil : null; r.range = rangeText(r, d.deck).replace(/ USD per bbl/, "") || null; }
       const sized = rows.filter((r) => isNumber(r.oe) && r.oe > 0), pays = sized.filter((r) => r.breakeven < 1), byValue = pick.chart === "breakeven";
       holder.replaceChildren(
-        el("p", { class: "lead" }, rows.length ? `${rows.length} open discoveries hold ${smart(d3.sum(sized, (r) => r.oe))} million Sm³ o.e. in SODIR's estimates. In this rough case ${pays.length} of them, with ${smart(d3.sum(pays, (r) => r.oe))} million Sm³ o.e., break even below ${priceText(d.deck)}.` : "No open discovery matches these filters."),
+        el("p", { class: "lead" }, rows.length ? `${rows.length} open discoveries hold ${smart(d3.sum(sized, (r) => r.oe))} million Sm³ o.e. ${scale("volume") === 1 ? "in SODIR's estimates" : `at ${pct(scale("volume"))} of SODIR's estimates`}. In this rough case ${pays.length} of them, with ${smart(d3.sum(pays, (r) => r.oe))} million Sm³ o.e., break even below ${priceText(d.deck)}.` : "No open discovery matches these filters."),
         scatter({ title: byValue ? "Size against breakeven on the best host" : "Size against distance to the nearest processing platform", subtitle: byValue ? `Oil price that makes after-tax value zero, with gas moved by the same share. Left of the line pays at ${plain(d.deck.oil)} USD per bbl. Select a discovery to see its hosts.` : "Select a discovery to screen its hosts", rows: byValue ? sized.filter((r) => r.breakeven <= 3) : sized,
           x: byValue ? { key: "breakeven_oil", label: "Breakeven, USD per bbl", format: (v) => fmt(v), say: (v) => `${fmt(v)} USD per bbl` } : { key: "host_km", root: true, label: "Distance, km", say: (v) => `${fmt(v)} km` }, y: { key: "oe", label: "Recoverable, million Sm³ o.e.", log: true, say: (v) => `${smart(v)} million Sm³ o.e.` },
           refs: byValue && sized.length ? [{ name: "Assumed oil price", points: [[d.deck.oil, d3.min(sized, (r) => r.oe) / 10], [d.deck.oil, d3.max(sized, (r) => r.oe) * 10]] }] : [],
@@ -40,7 +40,7 @@ function list(main) {
     };
     draw();
     return [warnings(d.warnings), el("div", { class: "controls" }, select("Chart shows", [["breakeven", "Breakeven"], ["distance", "Distance"]], pick.chart, (v) => { pick.chart = v; draw(); }), many("Hydrocarbon phase", values("hc_type").map((v) => [v, phase(v)]), pick.fluid, (v) => { pick.fluid = v; draw(); }), many("Area", values("area"), pick.area, (v) => { pick.area = v; draw(); }), numberInput("Nearest platform within, km", pick.reach, (v) => { pick.reach = v; draw(); }, { min: 1, max: 500 }),
-      check("Include those SODIR calls unlikely", pick.unlikely, (v) => { pick.unlikely = v; load(); })), holder, published(d.published, d.year),
+      check("Include those SODIR calls unlikely", pick.unlikely, (v) => { pick.unlikely = v; load(); })), holder, published(d.published, d.year, d.deck.cost_growth),
       how("Open means SODIR's status is: in clarification phase, likely but unclarified, or not evaluated.", "Discoveries whose resources SODIR counts in another discovery are left out, so volumes are not counted twice.", "Volumes are SODIR's latest official estimates. Some new discoveries have none yet; they are in the table but not in the chart.", "Distance runs from the middle of the discovery outline to the nearest surface facility in service that SODIR lists with processing.", "Each discovery is valued on every host within 60 km, or on its nearest one if none is that near. The table shows the host with the lowest breakeven among those whose room can be read from public data, and the others only when there is no such host. Value and investment are in billion NOK.", ...valueNotes, "To screen any other place, open a field's map, select a point and choose Screen a tieback.")];
   });
   load();
@@ -82,7 +82,7 @@ function one(main) {
   main.replaceChildren(el("p", { class: "back" }, el("button", { type: "button", class: "plain", onclick: () => go({ target: null }) }, "← All open discoveries")), head, body);
   if (pick.of !== state.target) Object.assign(pick, { of: state.target, with: null, jointHost: null });
   const panel = assumptions(() => load());
-  head.after(panel);
+  head.after(scales(() => load()), panel);
   const load = () => into(body, () => api("tieback", { deck, radius: pick.radius, ...(pick.with ? { with: pick.with } : {}), ...(pick.jointHost ? { jointHost: pick.jointHost } : {}), ...(point ? { lon, lat, fluid: pick.at.fluid, oe: pick.at.oe } : { id: Number(state.target) }) }), (d) => {
     panel.show(d);
     const t = d.target, gas = d.system === "gas", rank = d.hosts.some((h) => isNumber(h.breakeven)) ? pick.rank : "score";
@@ -103,7 +103,7 @@ function one(main) {
       h.facilities.length ? el("p", { class: "quiet" }, `Also in this field: ${h.facilities.map(title).join(", ")}`) : null));
     const flat = hosts.map(({ facilities, swings, flags, ...h }) => ({ ...h, other_facilities: facilities.join("; "), notes: (flags || []).join(" ") }));
     return [warnings(d.warnings), el("p", { class: "lead" }, lead),
-      point ? null : kpis([["Recoverable", smart(t.oe), "million Sm³ o.e."], ["Phase", phase(t.hc_type)], ["Discovered", t.year ? String(t.year) : "—"], ["Open discoveries nearby", fmt(d.nearby.length), cluster ? `${smart(cluster)} million Sm³ o.e. more within ${fmt(Math.min(d.radius, 25))} km` : `within ${fmt(Math.min(d.radius, 25))} km`]]),
+      point ? null : kpis([["Recoverable", smart(t.oe), isNumber(t.oe_source) ? `million Sm³ o.e., SODIR says ${smart(t.oe_source)}` : "million Sm³ o.e."], ["Phase", phase(t.hc_type)], ["Discovered", t.year ? String(t.year) : "—"], ["Open discoveries nearby", fmt(d.nearby.length), cluster ? `${smart(cluster)} million Sm³ o.e. more within ${fmt(Math.min(d.radius, 25))} km` : `within ${fmt(Math.min(d.radius, 25))} km`]]),
       point ? null : el("p", { class: "quiet" }, [t.status, t.operator, isNumber(t.oil) ? `Oil ${smart(t.oil)} million Sm³, gas ${smart(t.gas)} billion Sm³` : null].filter(Boolean).join(". "), ". ", t.page ? link(t.page, "SODIR fact page") : null),
       el("div", { class: "controls" }, select("Search within", [[20, "20 km"], [40, "40 km"], [60, "60 km"], [100, "100 km"], [150, "150 km"]], pick.radius, (v) => { pick.radius = v; load(); }), select("Rank hosts by", [["breakeven", "Breakeven"], ["score", "Screening score"], ["km", "Distance"]], pick.rank, (v) => { pick.rank = v; load(); }),
         point ? [select("Phase", [["OIL", "Oil"], ["OIL/GAS", "Oil and gas"], ["GAS", "Gas"], ["GAS/CONDENSATE", "Gas and condensate"]], pick.at.fluid, (v) => { pick.at.fluid = v; load(); }), numberInput("Recoverable, million Sm³ o.e.", pick.at.oe, (v) => { pick.at.oe = v; load(); }, { min: .1 })] : null, print()),
@@ -115,7 +115,7 @@ function one(main) {
       d.nearby.length ? table("Open discoveries nearby", d.nearby, { columns: ["name", "km", "oe", "hc_type", "status", "operator"], cells: { name: opener, hc_type: (r) => phase(r.hc_type), km: (r) => fmt(r.km, 1) } }) : null,
       d.alike.length ? table("Fields of similar size and phase", d.alike, { columns: ["name", "match", "recoverable_oe", "hc_type", "km", "concept_text", "drainage_strategy", "rf_oe", "years_to_peak", "producers_drilled"], percent: ["match", "rf_oe"], cells: { name: (r) => fieldName(r.name), hc_type: (r) => phase(r.hc_type), km: (r) => fmt(r.km) } }) : null,
       note("Room is a hint, not a capacity. It compares the host field's latest full year with its best year. Capacity taken by other fields already tied in, planned infill wells, contracts and weight limits are not public. Ask the host operator."),
-      note("Cost and breakeven are rough, for ranking only. Most inputs are assumptions, and a real project can cost far more or less than the rule gives."), published(d.published, d.year),
+      note("Cost and breakeven are rough, for ranking only. Most inputs are assumptions, and a real project can cost far more or less than the rule gives."), published(d.published, d.year, d.deck.cost_growth),
       how(...valueNotes, "The score is 40% distance, 35% room and 25% reserves left, each from 0 to 1. Distance reaches 0 at the edge of the search, and reserves left reach 1 at 10 years. Values that are not public count as 0.",
         `For a gas discovery, room is read from the host's gas. For oil it is read from oil, condensate and water together, because water often fills an old host. Here it uses ${SYSTEM[d.system]}.`,
         "Reserves left is SODIR's remaining volume for the host field divided by its latest full year. Good reserves on the host mean it will probably still be there.",

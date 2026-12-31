@@ -9,7 +9,8 @@ const COLUMNS = [
   ["recoverable_oil", "Recoverable oil", "recoverable_oil oil_recoverable rec_oil reserves_oil oil_reserves"], ["recoverable_gas", "Recoverable gas", "recoverable_gas gas_recoverable rec_gas reserves_gas gas_reserves"], ["recoverable_oe", "Recoverable, oil equivalent", "recoverable_oe recoverable rec_oe reserves resources recoverable_boe"],
   ["inplace_oil", "Oil in place", "inplace_oil in_place_oil oil_in_place stoiip ooip"], ["inplace_gas", "Gas in place", "inplace_gas in_place_gas gas_in_place giip ogip"], ["inplace_oe", "In place, oil equivalent", "inplace_oe in_place in_place_oe inplace"],
   ["producers_drilled", "Producers", "producers producers_drilled production_wells"], ["injectors_drilled", "Injectors", "injectors injectors_drilled injection_wells"], ["capex_mnok", "Investment, million NOK", "capex capex_mnok investment investment_mnok capex_million_nok"],
-  ["depth_mid_m", "Reservoir depth, m", "depth depth_m depth_mid_m reservoir_depth reservoir_depth_m"], ["pressure_bar", "Pressure, bar", "pressure pressure_bar"], ["temperature_c", "Temperature, °C", "temperature temperature_c"], ["drainage_strategy", "Drainage", "drainage drainage_strategy"]];
+  ["depth_mid_m", "Reservoir depth, m", "depth depth_m depth_mid_m reservoir_depth reservoir_depth_m"], ["pressure_bar", "Pressure, bar", "pressure pressure_bar"], ["temperature_c", "Temperature, °C", "temperature temperature_c"], ["drainage_strategy", "Drainage", "drainage drainage_strategy"],
+  ["pdo_year", "Plan approval year", "pdo_year plan_approval_year plan_approved approval_year pdo"], ["first_year", "First production year", "first_year first_production_year first_production first_oil first_gas production_start start_up"]];
 const YEARLY = { year: "year yr calendar_year", oil: "oil oil_mill_sm3 oil_msm3", gas: "gas gas_bill_sm3 gas_gsm3 gas_bsm3", ngl: "ngl", condensate: "condensate cond", water: "water produced_water water_msm3", oe: "oe o_e oil_equivalent", wells: "wells producers producing_wells active_producers n_wells" };
 const VOLUMES = { oil: ["recoverable_oil", "inplace_oil", "recoverable_oe", "inplace_oe"], gas: ["recoverable_gas", "inplace_gas"] };
 
@@ -102,7 +103,7 @@ export function cases(rows, fallback, units = "sm3") {
     }
   } else {
     const places = COLUMNS.map(([k, label, words]) => [k, label, find(words)]);
-    if (!places.some(([k, , i]) => i >= 0 && !["name", "hc_type", "area", "drainage_strategy", "discovery_year"].includes(k))) throw new Error("No known heading was found. Download a template to see the headings.");
+    if (!places.some(([k, , i]) => i >= 0 && !["name", "hc_type", "area", "drainage_strategy", "discovery_year", "pdo_year", "first_year"].includes(k))) throw new Error("No known heading was found. Download a template to see the headings.");
     for (const r of rows.slice(1)) {
       const c = take(r);
       for (const [k, label, i] of places) if (i >= 0 && k !== "name") {
@@ -127,6 +128,16 @@ export function add(list) {
 // ---------------------------------------------------------------- the measures the charts use
 
 const ratio = (a, b) => (isNumber(a) && isNumber(b) && b > 0 ? a / b : null), total = (...v) => (v.some(isNumber) ? v.reduce((s, x) => s + (isNumber(x) ? x : 0), 0) : null);
+/** A case with its volumes and investment scaled as the reader wants. Wells, volumes in place and dates stay. */
+export function scaledCase(c, volume, capex) {
+  if (volume === 1 && capex === 1) return c;
+  const out = { ...c };
+  for (const k of ["recoverable_oil", "recoverable_gas", "recoverable_oe"]) if (isNumber(c[k])) out[k] = c[k] * volume;
+  if (isNumber(c.capex_mnok)) out.capex_mnok = c.capex_mnok * capex;
+  if (c.profile) out.profile = c.profile.map((p) => ({ ...p, ...Object.fromEntries(["oil", "gas", "ngl", "condensate", "water", "oe"].filter((k) => isNumber(p[k])).map((k) => [k, p[k] * volume])) }));
+  return out;
+}
+
 /** One case as a row like those of the fields, with its yearly values. Works for own cases and for modelled discoveries. */
 export function measures(c, { product, basis, threshold }) {
   const p = [...(c.profile ?? [])].filter((r) => r.oe > 0).sort((a, b) => a.year - b.year), peak = Math.max(0, ...p.map((r) => r.oe)), start = p.find((r) => r.oe >= threshold * peak)?.year ?? null, sum = (k) => (p.some((r) => isNumber(r[k])) ? p.reduce((s, r) => s + (r[k] ?? 0), 0) : null);
@@ -136,7 +147,7 @@ export function measures(c, { product, basis, threshold }) {
   m.inplace_oe = c.inplace_oe ?? total(c.inplace_oil, c.inplace_gas);
   for (const k of ["oil", "gas", "oe"]) { m[`rf_${k}_raw`] = ratio(m[`recoverable_${k}`], m[`inplace_${k}`]); m[`rf_${k}`] = m[`rf_${k}_raw`] <= 1 ? m[`rf_${k}_raw`] : null; m[`cum_${k}`] = sum(k); }
   const last = p.at(-1)?.year, top = p.find((r) => r.oe === peak);
-  Object.assign(m, { start_year: start, years_on_production: last ? last - start + 1 : null, peak_year: top?.year, years_to_peak: top ? top.year - start + 1 : null, peak_offtake_pct: top ? 100 * ratio(peak, m.recoverable_oe) : null,
+  Object.assign(m, { first_year: c.first_year ?? p[0]?.year ?? null, start_year: start, years_on_production: last ? last - start + 1 : null, peak_year: top?.year, years_to_peak: top ? top.year - start + 1 : null, peak_offtake_pct: top ? 100 * ratio(peak, m.recoverable_oe) : null,
     producers_active: c.producers_drilled, injectors_active: c.injectors_drilled, reserves_per_producer: ratio(m.recoverable_oe, c.producers_drilled), inplace_per_producer: ratio(m.inplace_oe, c.producers_drilled), injector_producer_ratio: ratio(c.injectors_drilled, c.producers_drilled),
     cum_water_cut: isNumber(sum("water")) ? ratio(sum("water"), sum("water") + (sum("oil") ?? 0)) : null, pt_confidence: isNumber(c.pressure_bar) ? "stated" : undefined });
   const on = p.filter((r) => r.year >= start), at = (r) => ({ fldName: m.fldName, year: r.year, years_on: r.year - start + 1 });

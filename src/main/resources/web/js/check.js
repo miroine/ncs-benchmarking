@@ -1,8 +1,8 @@
 /** Two views on how far an estimate can be trusted: one case against its closest analogues, and how SODIR's estimates have moved over the years. */
-import { state, el, api, fmt, pct, smart, title, fieldLabel, isNumber, into, note, warnings, how, table, select, segment, kpis } from "./util.js";
+import { state, el, api, fmt, pct, smart, title, fieldLabel, isNumber, into, note, warnings, how, table, select, priceControls, priceWord, priceNote, prices, kpis } from "./util.js";
 import { lines, scatter, spread, strips, categories, gaps, FOCUS, INK, SERIES } from "./charts.js";
 
-const d3 = window.d3, BOE = 6.28981, GROWTH = 1.03;
+const d3 = window.d3, BOE = 6.28981;
 const one = (v) => fmt(v, 1), list = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 // ---------------------------------------------------------------- closest analogues, worked out in the browser
@@ -27,7 +27,9 @@ const MEASURES = [
   { key: "rf_oil", name: "Oil recovery factor", unit: "of oil in place", format: (v) => pct(v), hopeful: 1, needs: "oil in place and recoverable oil" }, { key: "rf_gas", name: "Gas recovery factor", unit: "of gas in place", format: (v) => pct(v), hopeful: 1, needs: "gas in place and recoverable gas" },
   { key: "reserves_per_producer", name: "Recoverable per producer", unit: "million Sm³ o.e.", log: true, hopeful: 1, needs: "a producer count" }, { key: "injector_producer_ratio", name: "Injectors per producer", unit: "drilled wells", hopeful: 0, needs: "an injector count" },
   { key: "peak_offtake_pct", name: "Peak-year production", unit: "% of recoverable", format: one, hopeful: 1, needs: "a yearly profile" }, { key: "years_to_peak", name: "Time to peak", unit: "years from start", format: (v) => fmt(v, Number.isInteger(v) ? 0 : 1), hopeful: -1, needs: "a yearly profile" },
-  { key: "capex_boe", name: "Investment per recoverable boe", unit: "NOK, today's money", log: true, format: (v) => fmt(v), hopeful: -1, needs: "an investment" }, { key: "capex_well", name: "Investment per development well", unit: "million NOK, today's money", log: true, format: (v) => fmt(v), hopeful: -1, needs: "an investment and wells" }];
+  { key: "capex_boe", name: "Investment per recoverable boe", unit: "NOK", money: true, log: true, format: (v) => fmt(v), hopeful: -1, needs: "an investment" }, { key: "capex_well", name: "Investment per development well", unit: "million NOK", money: true, log: true, format: (v) => fmt(v), hopeful: -1, needs: "an investment and wells" },
+  { key: "to_plan", name: "Discovery to approved plan", unit: "years", format: (v) => fmt(v, Number.isInteger(v) ? 0 : 1), hopeful: -1, needs: "a discovery year and a plan approval year" }, { key: "to_first", name: "Approved plan to production", unit: "years", format: (v) => fmt(v, Number.isInteger(v) ? 0 : 1), hopeful: -1, needs: "a plan approval year and a first production year" }];
+const gap = (a, b) => (isNumber(a) && isNumber(b) && b >= a ? b - a : null);
 
 function judge(value, values, hopeful) {
   if (!isNumber(value)) return ["Not given", ""];
@@ -41,16 +43,16 @@ function judge(value, values, hopeful) {
 const own = { at: null, count: 15 };
 
 /** rows: own cases first, then the field in focus. Nothing about an own case leaves the browser; only the peer group's costs are asked for. */
-export function realityCheck({ rows, peers, name, costs, addOwn, redraw }) {
-  if (!rows.length) return note("Add your own case above, or choose a field that is in the peer group.");
+export function realityCheck({ rows, peers, name, costs, addOwn, redraw, build }) {
+  if (!rows.length) return [el("div", { class: "controls" }, build), note("The field in focus is not in this group, so there is nothing to check yet. Add your own case, or widen the group."), el("button", { type: "button", class: "act off", onclick: addOwn }, "Add my own case")];
   const c = rows.find((r) => r.fldName === own.at) ?? rows[0], holder = el("div");
   const put = (k) => (v) => { own[k] = v; redraw(); };
   const draw = (spend) => {
-    const money = (r, total) => ({ ...r, capex_boe: total > 0 && r.recoverable_oe > 0 ? total / (r.recoverable_oe * BOE) : null, capex_well: total > 0 && r.producers_drilled > 0 ? total / (r.producers_drilled + (r.injectors_drilled ?? 0)) : null });
+    const measures = MEASURES.map((m) => (m.money ? { ...m, unit: `${m.unit}, ${priceWord()}` } : m)), money = (r, total) => ({ ...r, to_plan: gap(r.discovery_year, r.pdo_year), to_first: gap(r.pdo_year, r.first_year ?? r.first_reported_year), capex_boe: total > 0 && r.recoverable_oe > 0 ? total / (r.recoverable_oe * BOE) : null, capex_well: total > 0 && r.producers_drilled > 0 ? total / (r.producers_drilled + (r.injectors_drilled ?? 0)) : null });
     const mine = money(c, c.kind === "mine" ? c.capex_mnok : spend.get(c.fldName)), field = peers.filter((p) => p.country === "NCS" && p.fldName !== c.fldName).map((p) => money(p, spend.get(p.fldName)));
     const like = closest(c, field, own.count);
     if (like.rows.length < 5) return note("Too little is known about this case, or the peer group is too small, to find analogues. Give at least a volume and a phase.");
-    const found = MEASURES.map((m) => { const values = like.rows.map((r) => r[m.key]).filter((v) => isNumber(v) && (!m.log || v > 0)); return { ...m, values, mine: mine[m.key], q: [.1, .5, .9].map((q) => d3.quantile(values, q)), verdict: judge(mine[m.key], values, m.hopeful) }; });
+    const found = measures.map((m) => { const values = like.rows.map((r) => r[m.key]).filter((v) => isNumber(v) && (!m.log || v > 0)); return { ...m, values, mine: mine[m.key], q: [.1, .5, .9].map((q) => d3.quantile(values, q)), verdict: judge(mine[m.key], values, m.hopeful) }; });
     const judged = found.filter((f) => f.verdict[1]), hopeful = judged.filter((f) => f.verdict[1] === "warn"), other = judged.filter((f) => f.verdict[1] === "seen"), missing = [...new Set(found.filter((f) => !isNumber(f.mine)).map((f) => f.needs))], lower = (f) => f.name.toLowerCase();
     const lead = !judged.length ? "This case has no input that can be checked yet." : `${judged.length - hopeful.length - other.length} of ${judged.length} inputs for ${name(c)} are in line with its ${like.rows.length} closest analogues.${hopeful.length ? ` More hopeful than nine in ten of them: ${list(hopeful.map(lower))}.` : ""}${other.length ? ` Unusual, but not on the hopeful side: ${list(other.map(lower))}.` : ""}`;
     const show = (f, v) => (isNumber(v) ? (f.format ?? smart)(v) : "—"), at = (k) => found.find((f) => f.key === k).q;
@@ -59,24 +61,24 @@ export function realityCheck({ rows, peers, name, costs, addOwn, redraw }) {
       ["Producers needed", c.producers_drilled, c.recoverable_oe > 0 ? at("reserves_per_producer").map((q) => Math.max(1, Math.ceil(c.recoverable_oe / q))) : null], ["Investment, billion NOK", isNumber(mine.capex_boe) ? mine.capex_boe * c.recoverable_oe * BOE / 1000 : null, c.recoverable_oe > 0 ? at("capex_boe").map((q) => q * c.recoverable_oe * BOE / 1000) : null]]
       .filter(([, , q]) => q?.every(isNumber)).map(([what, yours, q]) => { const s = [...q].sort((a, b) => a - b); return { what, yours: isNumber(yours) ? yours : null, p90: s[0], p50: s[1], p10: s[2] }; });
     return [el("p", { class: "lead" }, lead),
-      el("section", { class: "panel" }, el("h3", {}, `${name(c)} against its ${like.rows.length} closest analogues`), el("p", { class: "quiet" }, "Each dot is a field. The shaded part holds the middle eight in ten, the tick is the median, and the large marker is this case."), strips(like.rows, mine, MEASURES, name, .1)),
+      el("section", { class: "panel" }, el("h3", {}, `${name(c)} against its ${like.rows.length} closest analogues`), el("p", { class: "quiet" }, "Each dot is a field. The shaded part holds the middle eight in ten, the tick is the median, and the large marker is this case."), strips(like.rows, mine, measures, name, .1)),
       table("Verdict by input", found.filter((f) => f.values.length || isNumber(f.mine)).map((f) => ({ input: f.name, verdict: f.verdict[0], yours: show(f, f.mine), p90: show(f, f.q[0]), p50: show(f, f.q[1]), p10: show(f, f.q[2]), unit: f.unit, analogues: f.values.length })), { cells: { verdict: (r) => { const k = found.find((f) => f.name === r.input).verdict[1]; return el("span", { class: "verdict " + k }, r.verdict); } } }),
       implied.length ? table("What the analogues' ratios would give this case", implied, { cells: Object.fromEntries(["yours", "p90", "p50", "p10"].map((k) => [k, (r) => (r.what.startsWith("Producers") ? fmt(r[k]) : smart(r[k]))])) }) : null,
       missing.length && c.kind === "mine" ? el("p", { class: "quiet" }, `To check more, add ${list(missing)} under My data.`) : null,
       table("The analogues used", like.rows, { columns: ["fldName", "match", "hc_type", "area", "recoverable_oe", "depth_mid_m", "drainage_strategy", "rf_oil", "rf_gas", "reserves_per_producer", "peak_offtake_pct", "years_to_peak", "capex_boe"], percent: ["match", "rf_oil", "rf_gas"], cells: { fldName: name } }),
       how(`Analogues are Norwegian fields in the current peer group, ranked on ${list(like.used)}, as far as the case states them. Size and phase weigh 3, depth 2, area and drainage 1. A field that lacks a trait gets nothing for it. Change the peer filters to steer the choice.`,
         "In line means between the analogues' P90 and P10, so eight in ten fall there. Optimistic means a better result than nine in ten have reached. That is a question to answer, not proof that the input is wrong.",
-        "Field investment is SODIR's yearly figures raised by 3% a year to today's money, so it can be compared with a new project. Older fields still differ in scope: many include platforms, not tiebacks. Your investment is taken as today's money.",
+        `Field investment is SODIR's yearly figures ${prices.mode === "none" ? "as reported, without inflation" : `raised to ${priceWord()}`}. Your own investment is used as you typed it, so give it at the same price level. To compare with tiebacks only, choose them under Analogues from.`, priceNote,
         "The last table uses each analogue ratio on your own volumes in place or recoverable. P90 is the low number and P10 the high one.",
         "All of this is worked out in your browser. Your case is not sent to the server.")];
   };
   into(holder, costs, draw);
-  return [el("div", { class: "controls" }, select("Case to check", rows.map((r) => [r.fldName, name(r)]), c.fldName, put("at")), select("Analogues", [[10, "10 closest"], [15, "15 closest"], [25, "25 closest"]], own.count, put("count"))),
+  return [el("div", { class: "controls" }, select("Case to check", rows.map((r) => [r.fldName, name(r)]), c.fldName, put("at")), build, select("Analogues", [[10, "10 closest"], [15, "15 closest"], [25, "25 closest"]], own.count, put("count")), priceControls(redraw)),
     rows.some((r) => r.kind === "mine") ? null : el("p", {}, "This shows the field in focus as an example. ", el("button", { type: "button", class: "act off", onclick: addOwn }, "Add my own case")), holder];
 }
 
-/** Total investment per field in today's money, from the yearly figures. */
-export const today = (annual, year) => { const out = new Map(); for (const r of annual) if (isNumber(r.investment_million)) out.set(r.fldName, (out.get(r.fldName) ?? 0) + r.investment_million * GROWTH ** Math.max(0, year - r.year)); return out; };
+/** Total investment per field at the chosen price level, from the yearly figures. */
+export const totals = (annual) => { const out = new Map(); for (const r of annual) if (isNumber(r.investment_million)) out.set(r.fldName, (out.get(r.fldName) ?? 0) + r.investment_million); return out; };
 
 // ---------------------------------------------------------------- how estimates have moved
 
@@ -101,7 +103,7 @@ export function history({ peers, focusKey, pick }) {
       table("Estimates by field", rows.map((r) => ({ fldName: r.fldName, first_year: r.first_year, first: r.first, latest_year: r.years.at(-1), latest: r.latest, change: r.change, pdo_year: r.pdo_year, hc_type: r.hc_type, area: r.area })).sort((a, b) => b.change - a.change), { percent: ["change"], on: (r) => r.fldName === key }),
       how(`SODIR publishes one estimate a year from ${begin}. It has no estimate from before that, so the plan's own number is not shown.`, `"Close to approval" are fields that entered the accounts after ${begin}, or whose plan was approved the year before. Their first estimate is near the one in the plan.`,
         "The estimate is the total recoverable volume, produced volume included, as oil equivalent. It changes with new wells and data, with better recovery projects, and when a satellite is moved into or out of a field, so growth is not only a better guess of the same reservoir.",
-        "P90 is the low case: nine in ten fields are above it. Fields with a long history weigh as much as young ones, and later years rest on fewer fields.", "Use this as a check on the low and high volume in the Tieback assumptions. A discovery is less certain than an approved field.")];
+        "P90 is the low case: nine in ten fields are above it. Fields with a long history weigh as much as young ones, and later years rest on fewer fields.", "The low volume in the Tieback assumptions is set from this. A discovery is less certain than an approved field.")];
   }, { keep: true });
   run();
   return holder;
