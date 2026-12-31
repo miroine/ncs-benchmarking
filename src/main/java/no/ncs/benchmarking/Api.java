@@ -58,7 +58,9 @@ final class Api {
             case "reservoir" -> reservoir(q);
             case "economics" -> economics(q);
             case "map" -> map(q);
-            case "layers" -> Row.of("wms", Geo.WMS, "layers", geo.layers());
+            case "layers" -> Row.of("url", Geo.MAPS, "layers", geo.layers().stream().map(l -> Row.of("id", l.id(), "name", l.name(), "group", l.group(), "subgroup", l.subgroup(), "kind", l.kind(), "min_scale", l.minScale())).toList());
+            case "legend" -> Row.of("legend", geo.legend(whole(q, "id", 0)));
+            case "identify" -> geo.identify(q.num("lon"), q.num("lat"), numbers(q, "bounds"), numbers(q, "size"), numbers(q, "layers").stream().map(Double::intValue).toList());
             case "benchmark" -> benchmark(q);
             case "investment" -> investment(q);
             case "portfolio" -> portfolio(q);
@@ -77,6 +79,7 @@ final class Api {
     }
 
     private static <T> T or(T value, T fallback) { return value == null ? fallback : value; }
+    private static List<Double> numbers(Row q, String key) { return Json.array(q.get(key)).stream().map(Row::toNumber).toList(); }
     private static int whole(Row q, String key, int fallback) { return q.has(key) ? (int) q.num(key) : fallback; }
 
     /** Loads several tables at once on virtual threads; warnings are collected from all of them. */

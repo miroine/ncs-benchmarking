@@ -1,10 +1,11 @@
 /** Field map: Leaflet 1.9 with measuring tools when online, and a plain outline drawing when the map library cannot load. */
 import { state, el, api, fmt, title, into, note, warnings, select, many, link, save, saveCsv, isNumber } from "./util.js";
+import { sodirLayers } from "./layers.js";
 
 const d3 = window.d3;
 const KINDS = ["Nearby fields", "Pipelines", "Platforms / facilities", "Wellbores"];
 const TINT = { "Nearby fields": "#1f78d1", Pipelines: "#d9417f", "Platforms / facilities": "#008a6e", Wellbores: "#7a5be8" };
-const choice = { radius: 50, layers: KINDS.slice(0, 3), wms: null, view: null, drawings: [] };
+const choice = { radius: 50, layers: KINDS.slice(0, 3), view: null, drawings: [] };
 let library, catalogue;
 
 function script(src, integrity) {
@@ -25,20 +26,19 @@ export function mapSection(body) {
   const uk = state.db === "UKCS", id = state.db + state.field;
   if (choice.id !== id) Object.assign(choice, { id, view: null, drawings: [] });
   const load = () => into(body, async () => {
-    const [data, L, layers] = await Promise.all([api("map", { db: state.db, name: state.field, radius: choice.radius, layers: choice.layers }), leaflet(), uk ? null : (catalogue ||= api("layers").catch(() => { catalogue = null; return null; }))]);
+    const [data, L, layers] = await Promise.all([api("map", { db: state.db, name: state.field, radius: choice.radius, layers: choice.layers }), leaflet(), (catalogue ||= api("layers").catch(() => { catalogue = null; return null; }))]);
     return { data, L, layers };
   }, ({ data, L, layers }) => {
     const map = el("div", { class: "map", role: "region", "aria-label": `Map of ${title(state.field)}` }), status = el("p", { class: "quiet", role: "status" }), area = data.outline.outline_area_km2;
-    if (layers && !choice.wms) choice.wms = Object.keys(layers.layers).filter((k) => /field/i.test(layers.layers[k])).slice(0, 3);
-    const controls = uk ? [select("Show within", [[25, "25 km"], [50, "50 km"], [100, "100 km"], [150, "150 km"]], choice.radius, (v) => { choice.radius = v; choice.view = null; load(); }), many("Layers", KINDS, choice.layers, (v) => { choice.layers = v; load(); }, "None")]
-      : layers ? [many("SODIR layers", Object.entries(layers.layers).map(([k, t]) => [k, `${t} (${k})`]), choice.wms, (v) => { choice.wms = v; load(); }, "None")] : [];
+    const controls = uk ? [select("Show within", [[25, "25 km"], [50, "50 km"], [100, "100 km"], [150, "150 km"]], choice.radius, (v) => { choice.radius = v; choice.view = null; load(); }), many("Layers", KINDS, choice.layers, (v) => { choice.layers = v; load(); }, "None")] : [];
+    const panel = L && layers ? el("section", { class: "layers", "aria-label": "SODIR layers" }) : null;
     // Leaflet measures its container, so it is started once the container is on the page.
-    requestAnimationFrame(() => (L ? online(L, map, data, layers, status) : offline(map, data)));
-    return [warnings(data.warnings), !uk && L && !layers ? note("SODIR's extra map layers are not available right now. The field outline still works.") : null, L ? null : note("The interactive map needs access to unpkg.com, which is blocked or offline here. This is a plain drawing of the same outlines."),
-      controls.length ? el("div", { class: "controls" }, controls) : null, map, L ? el("div", { class: "row" }, el("button", { type: "button", class: "act off", onclick: exportDrawings }, "Export drawings"), status) : null,
+    requestAnimationFrame(() => (L ? online(L, map, data, layers, status, panel) : offline(map, data)));
+    return [warnings(data.warnings), L && !layers ? note("SODIR's extra map layers are not available right now. The field outline still works.") : null, L ? null : note("The interactive map needs access to unpkg.com, which is blocked or offline here. This is a plain drawing of the same outlines."),
+      controls.length ? el("div", { class: "controls" }, controls) : null, el("div", { class: panel ? "mapbox" : "" }, map, panel), L ? el("div", { class: "row" }, el("button", { type: "button", class: "act off", onclick: exportDrawings }, "Export drawings"), status) : null,
       isNumber(area) ? el("p", {}, `Mapped field area: ${fmt(area, 2)} km². This is the outline on the map, not the reservoir, drainage or net pay area.`) : note("This field is published as a point or line, so it has no mapped area."),
       el("div", { class: "row" }, isNumber(area) ? el("button", { type: "button", class: "plain", onclick: () => saveCsv(state.field + "_outline_area", [{ field: state.field, country: state.db, outline_area_km2: area, method: "WGS84 ellipsoidal polygon area, holes removed", source: data.source, limitation: "Mapped outline; not reservoir or drainage area" }]) }, "Download area") : null, link(data.source, "Outline source")),
-      el("p", { class: "quiet" }, "Not for navigation. Measurements are approximate, and drawings last until you change field.")];
+      el("p", { class: "quiet" }, (panel ? "Select a point on the map to see what SODIR has there. " : "") + "Not for navigation. Measurements are approximate, and drawings last until you change field.")];
   });
   load();
 }
@@ -53,7 +53,7 @@ function measure(L, layer, map) {
   const p = layer.getLatLng(); return [{ shape: "marker" }, `${fmt(p.lat, 5)}° N, ${fmt(p.lng, 5)}° E`];
 }
 
-function online(L, node, data, layers, status) {
+function online(L, node, data, layers, status, panel) {
   if (!node.isConnected) return;
   const map = L.map(node, { scrollWheelZoom: false }).setView([62, 4], 5), uk = data.db === "UKCS";
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
@@ -62,10 +62,11 @@ function online(L, node, data, layers, status) {
   const base = { Dark: tiles(esri + "Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", grey, { maxNativeZoom: 16 }), Light: tiles(esri + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", grey, { maxNativeZoom: 16 }), Ocean: tiles(esri + "Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}", "Ocean basemap © Esri, GEBCO, NOAA", { maxNativeZoom: 10 }),
     Street: tiles("https://tile.openstreetmap.org/{z}/{x}/{y}.png", osm), Satellite: tiles(esri + "World_Imagery/MapServer/tile/{z}/{y}/{x}", "Imagery © Esri, Maxar, Earthstar Geographics") };
   base[choice.base ?? (document.documentElement.dataset.theme === "dark" ? "Dark" : "Ocean")].addTo(map);
+  const night = () => node.parentElement.classList.toggle("night", map.hasLayer(base.Dark));
+  night();
   const failed = () => (status.textContent = "Some map tiles did not load. Try another basemap in the layer list.");
   Object.values(base).forEach((l) => l.on("tileerror", failed));
-  const overlays = {}, safe = (t) => t.replace(/[<>&"']/g, "");
-  for (const k of layers ? choice.wms : []) if (layers.layers[k]) { const l = L.tileLayer.wms(layers.wms, { layers: k, version: "1.3.0", format: "image/png", transparent: true, attribution: "© Sokkeldirektoratet", maxZoom: 18 }).addTo(map); l.on("tileerror", failed); overlays[safe(`${layers.layers[k]} (${k})`)] = l; }
+  const overlays = {};
   for (const item of data.context || []) {
     const group = L.featureGroup().addTo(map), color = TINT[item.title];
     for (const f of item.features) {
@@ -105,7 +106,8 @@ function online(L, node, data, layers, status) {
   } else status.textContent = "Drawing tools did not load. The map still works.";
   if (choice.view) map.setView(...choice.view); else if (near) map.fitBounds(near); else toField();
   map.on("moveend", () => (choice.view = [map.getCenter(), map.getZoom()]));
-  map.on("baselayerchange", (e) => (choice.base = e.name));
+  map.on("baselayerchange", (e) => { choice.base = e.name; night(); });
+  if (panel) sodirLayers(L, map, panel, layers, data.db, status);
 }
 
 const exportDrawings = () => save(state.field + "_drawings.geojson", JSON.stringify({ type: "FeatureCollection", features: choice.drawings }, null, 2), "application/geo+json");

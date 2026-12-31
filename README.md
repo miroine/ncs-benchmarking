@@ -47,13 +47,14 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 | `Sodir.java`, `Nsta.java`, `Geo.java`, `Web.java`, `Cache.java` | Loading, cleaning and caching SODIR, NSTA and map data |
 | `Extract.java`, `Pressure.java`, `Reservoir.java` | Facts from SODIR descriptions, pressure and temperature, reservoir observations |
 | `Benchmark.java`, `Investments.java`, `Economics.java`, `Portfolio.java` | The calculations |
-| `web/js/benchmark.js`, `fields.js`, `portfolio.js`, `map.js` | One file per workspace, plus the map |
+| `web/js/benchmark.js`, `fields.js`, `portfolio.js`, `map.js`, `layers.js` | One file per workspace, plus the map and its SODIR layer panel |
 | `web/js/charts.js`, `web/app.css` | Chart library and visual design |
 | `data/` | Curated pressure, temperature and reservoir tables. Edit these to add values |
 
 ## Differences from the Streamlit app
 
 - New in the charts: drag to zoom, select a legend entry to hide it, full screen, PNG and SVG export, 12-month averages, and oil or gas rate against cumulative production.
+- New on the map: every layer SODIR publishes in FactMaps, with sets, search, order, opacity and symbols, and a click on the map to see what is there.
 - New: the aurora overview of the shelf, the Field position view, links you can share for a field and section, and a demo mode.
 - Charts with two vertical axes are now separate charts. Investment and tax are drawn below the line in the cash-flow chart.
 - Old `.xls` files are not read. Save them as `.xlsx` or `.csv`.

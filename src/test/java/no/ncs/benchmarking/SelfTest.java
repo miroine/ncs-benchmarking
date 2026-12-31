@@ -138,6 +138,15 @@ public final class SelfTest {
         check("maps", "one degree of latitude: " + north[1], Math.abs(north[1] - 1) < 1e-9);
         var east = Geo.travel(0, 0, 90, 111319.49079327358);
         check("maps", "one degree of longitude: " + east[0], Math.abs(east[0] - 1) < 1e-9);
+        var catalogue = Geo.catalogue(Json.object("""
+            {"layers":[{"id":600,"name":"Licencing","parentLayerId":-1,"type":"Group Layer"},{"id":602,"name":"Predefined areas","parentLayerId":600,"type":"Group Layer"},
+            {"id":619,"name":"APA gross hst","parentLayerId":602,"type":"Feature Layer","geometryType":"esriGeometryPolygon","minScale":0},
+            {"id":802,"name":"Blocks","parentLayerId":-1,"type":"Feature Layer","geometryType":"esriGeometryPolygon","minScale":2500000}]}"""));
+        check("maps", "layer catalogue " + catalogue, catalogue.equals(List.of(new Geo.Layer(619, "APA gross history", "Licensing", "Predefined areas", "area", 0), new Geo.Layer(802, "Blocks", "Other", null, "area", 2500000))));
+        var hit = Geo.hit(Json.object("""
+            {"value":"OSEBERG","attributes":{"OBJECTID":"26","Field name":"OSEBERG","Discovery year.":"1979","Date granted":"4/6/1979","NPDID field":"43625","Owner":"Null",
+            "Fact page":"https://factpages.sodir.no/field/pageview/all/43625","SHAPE.STArea()":"0.02"}}"""), "Field by status");
+        check("maps", "identify " + hit, hit.get("facts").equals(List.of(List.of("Discovery year", "1979"), List.of("Date granted", "1979-04-06"))) && hit.get("field").equals(true) && hit.str("page").endsWith("43625"));
     }
 
     private static void imports() {

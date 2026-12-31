@@ -1,22 +1,15 @@
 package no.ncs.benchmarking;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
 
 /** Field outlines, WGS84 areas and the SODIR map-layer catalogue. */
 final class Geo {
-    static final String WMS = "https://factmaps.sodir.no/api/services/Factmaps/FactMapsWGS84/MapServer/WMSServer";
+    static final String MAPS = "https://factmaps.sodir.no/api/rest/services/Factmaps/FactMapsWGS84/MapServer";
     static final String FIELD_LAYER = "https://factmaps.sodir.no/api/rest/services/DataService/Data/MapServer/7100";
     private static final double A = 6378137.0, F = 1 / 298.257223563, E2 = F * (2 - F), E = Math.sqrt(E2);
     private static final double QP = q(1), AUTHALIC = A * Math.sqrt(QP / 2);
@@ -135,39 +128,99 @@ final class Geo {
         });
     }
 
-    /** Map layers published by SODIR's WMS that support web-map tiles. */
-    Map<String, String> layers() {
+    /** One drawable layer of SODIR's FactMaps, with the main group and subgroup it belongs to. A zero minScale means it shows at every zoom. */
+    record Layer(int id, String name, String group, String subgroup, String kind, double minScale) {}
+
+    private static final Map<String, String> TIDY = Map.of("sedimentboundaries", "Sediment boundaries", "Occurence", "Occurrence", "Licencing", "Licensing",
+        "Hydrocarbon", "Fields and discoveries", "Areastatus", "Area status", "Sea bed minerals", "Seabed minerals", "SBM surveys", "Seabed mineral surveys");
+
+    private static String tidy(String name) {
+        name = name.strip();
+        return TIDY.getOrDefault(name, name).replaceAll("\\bhst\\b", "history").replace("(SBM)", "(seabed minerals)").replaceFirst("^(BAA|AFEX) - ", "");
+    }
+
+    /** Everything SODIR lets the public draw, in SODIR's own order. Read live, so new SODIR layers appear without a code change. */
+    List<Layer> layers() {
         return cache.get("layers", Duration.ofDays(1), null, () -> {
-            try {
-                var factory = DocumentBuilderFactory.newInstance();
-                factory.setNamespaceAware(true);
-                factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-                var root = factory.newDocumentBuilder().parse(new ByteArrayInputStream(web.get(WMS + "?service=WMS&request=GetCapabilities&version=1.3.0", 20))).getDocumentElement();
-                var out = new LinkedHashMap<String, String>();
-                for (var capability : children(root, "Capability")) for (var layer : children(capability, "Layer")) visit(layer, Set.of(), out);
-                if (out.isEmpty()) throw new Unavailable("No compatible SODIR map layers found.");
-                return out;
-            } catch (Unavailable e) { throw e;
-            } catch (Exception e) { throw new Unavailable("SODIR layer catalogue is temporarily unavailable.", e); }
+            try { return catalogue(Json.object(text(MAPS + "?f=json", 30)));
+            } catch (IOException | IllegalArgumentException e) { throw new Unavailable("SODIR layer catalogue is temporarily unavailable.", e); }
         });
     }
 
-    private static List<Element> children(Element parent, String name) {
-        var out = new ArrayList<Element>();
-        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) if (n instanceof Element e && name.equals(e.getLocalName())) out.add(e);
+    static List<Layer> catalogue(Row service) {
+        var all = new LinkedHashMap<Integer, Row>();
+        for (var item : Json.array(service.get("layers"))) if (item instanceof Row r && r.has("id")) all.put((int) r.num("id"), r);
+        var out = new ArrayList<Layer>();
+        for (var r : all.values()) {
+            if ("Group Layer".equals(r.str("type"))) continue;
+            var path = new ArrayList<String>();
+            for (var up = all.get((int) r.num("parentLayerId")); up != null && path.size() < 10; up = all.get((int) up.num("parentLayerId"))) path.addFirst(tidy(up.str("name", "")));
+            var kind = switch (r.str("geometryType", "")) { case "esriGeometryPoint", "esriGeometryMultipoint" -> "point"; case "esriGeometryPolyline" -> "line"; default -> "area"; };
+            out.add(new Layer((int) r.num("id"), tidy(r.str("name", "Layer " + r.str("id"))), path.isEmpty() ? "Other" : path.getFirst(), path.size() < 2 ? null : path.getLast(), kind, r.has("minScale") ? r.num("minScale") : 0));
+        }
+        if (out.isEmpty()) throw new IllegalArgumentException("No SODIR map layers found.");
         return out;
     }
 
-    private static void visit(Element layer, Set<String> inherited, Map<String, String> out) {
-        var systems = new HashSet<>(inherited);
-        for (var tag : List.of("CRS", "SRS")) for (var e : children(layer, tag)) systems.addAll(List.of(e.getTextContent().strip().split("\\s+")));
-        var names = children(layer, "Name");
-        var titles = children(layer, "Title");
-        if (!names.isEmpty() && systems.contains("EPSG:3857")) {
-            var name = names.getFirst().getTextContent().strip();
-            out.put(name, titles.isEmpty() ? name : titles.getFirst().getTextContent().strip());
-        }
-        for (var child : children(layer, "Layer")) visit(child, systems, out);
+    /** Symbols of one layer: label and PNG data. */
+    List<Row> legend(int id) {
+        Map<Integer, List<Row>> all = cache.get("legend", Duration.ofDays(1), null, () -> {
+            try {
+                var out = new LinkedHashMap<Integer, List<Row>>();
+                for (var item : Json.array(Json.object(text(MAPS + "/legend?f=json", 30)).get("layers"))) if (item instanceof Row layer)
+                    out.put((int) layer.num("layerId"), Json.array(layer.get("legend")).stream().filter(Row.class::isInstance).map(Row.class::cast).filter(e -> e.has("imageData"))
+                        .map(e -> Row.of("label", e.str("label", "").replace("<all other values>", "Other"), "image", e.str("imageData"))).toList());
+                return out;
+            } catch (IOException | IllegalArgumentException e) { throw new Unavailable("SODIR's map legend is temporarily unavailable.", e); }
+        });
+        return all.getOrDefault(id, List.of());
     }
+
+    private static final int MOST_HITS = 30;
+
+    /** What the chosen layers hold at one point of the map. Bounds are west, south, east, north; size is the map in pixels. */
+    Row identify(double lon, double lat, List<Double> bounds, List<Double> size, List<Integer> ids) {
+        if (!(Math.abs(lon) <= 180 && Math.abs(lat) <= 90) || bounds.size() != 4 || size.size() != 2 || bounds.stream().anyMatch(b -> !(Math.abs(b) <= 720)) || size.stream().anyMatch(n -> !(n >= 1 && n <= 10_000)))
+            throw new IllegalArgumentException("Choose a point on the map.");
+        var known = layers().stream().collect(java.util.stream.Collectors.toMap(Layer::id, l -> l));
+        var chosen = ids.stream().filter(known::containsKey).distinct().limit(20).toList();
+        if (chosen.isEmpty()) return Row.of("hits", List.of(), "more", 0);
+        var query = new LinkedHashMap<String, String>();
+        query.put("geometry", lon + "," + lat);
+        query.put("geometryType", "esriGeometryPoint");
+        query.put("sr", "4326");
+        query.put("layers", "all:" + chosen.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
+        query.put("tolerance", "7");
+        query.put("mapExtent", bounds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
+        query.put("imageDisplay", size.get(0).intValue() + "," + size.get(1).intValue() + ",96");
+        query.put("returnGeometry", "false");
+        query.put("f", "json");
+        try {
+            var payload = Json.object(text(MAPS + "/identify?" + Web.query(query), 30));
+            if (!(payload.get("results") instanceof List<?> results)) throw new IllegalArgumentException("Unexpected identify response.");
+            var hits = new ArrayList<Row>();
+            // Results keep the order of the panel, so the layer on top is listed first.
+            for (int id : chosen) for (var item : results) if (item instanceof Row r && r.num("layerId") == id) hits.add(hit(r, known.get(id).name()));
+            return Row.of("hits", hits.stream().limit(MOST_HITS).toList(), "more", Math.max(0, hits.size() - MOST_HITS));
+        } catch (IOException | IllegalArgumentException e) { throw new Unavailable("SODIR could not answer what is at this point. Try again.", e); }
+    }
+
+    static Row hit(Row result, String layer) {
+        var facts = new ArrayList<List<String>>();
+        String page = null;
+        boolean field = false;
+        for (var e : ((Row) result.get("attributes")).entrySet()) {
+            var key = e.getKey().strip().replaceAll("[.:]+$", "");
+            var value = e.getValue() == null ? "" : e.getValue().toString().strip();
+            if (key.equalsIgnoreCase("Fact page") && value.startsWith("https://factpages.sodir.no/")) { page = value; field = value.contains("/field/"); }
+            var low = key.toLowerCase(java.util.Locale.ROOT);
+            if (value.isEmpty() || value.equalsIgnoreCase("null") || value.startsWith("http") || low.startsWith("objectid") || low.startsWith("shape") || low.contains("npdid") || low.contains("guid") || low.contains("updated")) continue;
+            var date = java.util.regex.Pattern.compile("(\\d{1,2})/(\\d{1,2})/(\\d{4})(?: .*)?").matcher(value);
+            if (date.matches()) value = "%s-%02d-%02d".formatted(date.group(3), Integer.parseInt(date.group(1)), Integer.parseInt(date.group(2)));
+            if (!value.equals(result.str("value"))) facts.add(List.of(key, value));
+        }
+        return Row.of("layer", layer, "name", result.str("value", layer), "facts", facts.stream().limit(14).toList(), "page", page, "field", field);
+    }
+
+    private String text(String url, int seconds) throws IOException { return new String(web.get(url, seconds), java.nio.charset.StandardCharsets.UTF_8); }
 }
