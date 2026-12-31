@@ -58,6 +58,9 @@ The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `service
 - New: the analogue finder (Fields, Analogues). It ranks Norwegian fields on eight traits with weights you set, and can send the closest ones to Benchmark as the peer group.
 - New: tieback screening. It lists discoveries SODIR shows without a development decision and ranks processing platforms by distance, room and reserves left. Room compares the host field's latest full year with its best year. It is a hint, not a capacity.
 - New: rough investment, after-tax value and breakeven for every open discovery and host. All 18 assumptions can be changed on the page, each with its reason. The four cost rates were chosen by hand to land near published Norwegian projects, which the page lists beside the result. For ranking only.
+- New in Benchmark: open Norwegian discoveries and your own cases beside the fields. Own cases are typed in, pasted from Excel or read from .csv and .xlsx files. They are read in the browser and never sent to the server. Neither counts in a median or percentile. Discovery profiles and investment are modelled and drawn as such.
+- New: recoverable volume by discovery year, and the running total found over time.
+- Breakeven is an oil price in USD per bbl, with the gas price moved by the same share.
 - New: a one-page A4 field brief (Fields, Brief) to print or save as PDF.
 - New on the map: every layer SODIR publishes in FactMaps, with sets, search, order, opacity and symbols, and a click on the map to see what is there.
 - New: the aurora overview of the shelf, the Field position view, links you can share for a field and section, and a demo mode.

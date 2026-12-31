@@ -100,6 +100,7 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .legend i { width: 16px; height: 0; border-top: 3px solid; flex: none; }
 .legend i.dash { border-top-style: dashed; }
 .legend i.dot { width: 10px; height: 10px; border: 0; border-radius: 50%; }
+.legend i.ring { width: 11px; height: 11px; border: 2px solid; border-radius: 50%; } .legend i.diamond { width: 9px; height: 9px; border: 0; transform: rotate(45deg); }
 .legend i.block { width: 12px; height: 12px; border: 0; border-radius: 2px; }
 .empty { color: var(--soft); padding: 26px 0; }
 #tip { position: fixed; z-index: 60; pointer-events: none; background: var(--raised); border: 1px solid var(--line); border-radius: 3px; padding: 8px 11px; font-size: 13px; line-height: 1.45; max-width: 290px; left: 0; top: 0; }
@@ -220,6 +221,8 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .hosts p { margin: 2px 0 6px; }
 .hosts .worth { margin: 8px 0 0; font-size: 13.5px; }
 .flags { margin: 6px 0 0; padding-left: 16px; font-size: 13.5px; color: var(--soft); }
+.cases { list-style: none; margin: 8px 0; padding: 0; } .cases li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; border-bottom: 1px solid var(--grid); }
+.mine textarea { width: 100%; font: 13.5px/1.4 ui-monospace, monospace; background: var(--page); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; padding: 10px; }
 .assume { margin: 12px 0 4px; } .assume > summary { cursor: pointer; color: var(--soft); font-size: 14.5px; padding: 6px 0; } .assume > summary:hover { color: var(--ink); }
 .assume > div { background: var(--surface); border-radius: 4px; padding: 4px 18px 16px; margin-top: 6px; } .assume .controls > label { align-content: end; } .assume .basis { margin-top: 18px; font-size: 13.5px; }
 .meter { display: grid; grid-template-columns: 92px 74px 1fr; gap: 10px; align-items: center; font-size: 13.5px; }
@@ -287,3 +290,5 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
   body:has(.sheet) > .demo, body:has(.sheet) > footer, main:has(.sheet) > h1, main:has(.sheet) .note { display: none; }
   .sheet { zoom: 1; padding: 0; } .fit { overflow: visible; }
 }
+
+.many > summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

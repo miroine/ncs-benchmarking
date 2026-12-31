@@ -18,7 +18,7 @@ final class Value {
 
     /** Everything a reader may change: key, label, default, lowest, highest, how it is known, and why. */
     static final List<Row> DECK = List.of(
-        ask("oil", "Oil price, USD per bbl", 70, 0, 500, "Assumed", "Constant in real money. Also used for condensate and NGL, which flatters NGL."),
+        ask("oil", "Oil price, USD per bbl", 70, 1, 500, "Assumed", "Constant in real money. Also used for condensate and NGL, which flatters NGL."),
         ask("gas", "Gas price, NOK per Sm³", 3, 0, 50, "Assumed", "Constant in real money."),
         ask("fx", "NOK per USD", 10, 1, 50, "Assumed", "Constant."),
         ask("discount", "Real discount rate, %", 8, 0, 50, "Assumed", "Everything is valued in the current year."),
@@ -107,7 +107,7 @@ final class Value {
         Case running(double m) { return new Case(oil, gas, offtake, decline, room, start, capex, fixed * m, tariff * m, abex, co2, oilPrice, gasPrice, fx, discount, inflation, standalone, baseYear, years); }
     }
 
-    record Outcome(double npv, double before, double pvCapex, double produced, double peak, int last) {}
+    record Outcome(double npv, double before, double pvCapex, double produced, double peak, int last, double[] profile) {}
 
     /** CO2 tax and EU allowances together, NOK per tonne: the government's announced path, straight lines between. */
     static double carbon(int year) {
@@ -142,7 +142,7 @@ final class Value {
             npv += (pre - tax[t]) * d;
             spent += capex[t] * d;
         }
-        return new Outcome(npv, before, spent, Arrays.stream(q).sum(), Arrays.stream(q).max().orElse(0), c.baseYear + last);
+        return new Outcome(npv, before, spent, Arrays.stream(q).sum(), Arrays.stream(q).max().orElse(0), c.baseYear + last, q);
     }
 
     /** 22% company tax with six-year depreciation, 71.8% special tax with investment deducted at once. Paid in nominal money, returned in real. */
@@ -219,6 +219,15 @@ final class Value {
             .with("capex_per_boe", cost.num("capex") / ((c.oil + c.gas) * BBL)).with("first_year", baseYear + c.start).with("last_production", o.last).with("peak", o.peak).with("flags", flags);
     }
 
+
+    /** The production the value rests on, year by year. A model result, never reported data. */
+    static List<Row> profile(Row target, Row host, Row deck, int baseYear, double capex) {
+        var c = plan(target, host, Tieback.system(target.str("hc_type")), deck, baseYear, capex);
+        double[] q = run(c).profile;
+        var out = new ArrayList<Row>();
+        for (int t = c.start; t < q.length && q[t] > 0; t++) out.add(Row.of("year", baseYear + t, "oe", q[t], "oil", q[t] * c.oil / (c.oil + c.gas), "gas", q[t] * c.gas / (c.oil + c.gas)));
+        return out;
+    }
 
     /** What moves the value most on one host: each input alone, low and high. */
     static List<Row> swings(Row target, Row host, Row deck, int baseYear) {

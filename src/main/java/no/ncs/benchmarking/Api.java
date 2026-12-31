@@ -301,6 +301,12 @@ final class Api {
             var t = tables(warnings, "reserves", "inplace", "yearly", "wells", "description");
             master(overview, t, ptUpload(q), threshold).forEach((field, m) -> all.put("NCS::" + field, m.with("country", "NCS").with("field_name", field)
                 .with("production_basis", "SODIR reported net product volumes; SODIR oil equivalent").with("source", "https://factpages.sodir.no/en/field/tableview/all")));
+            // The discovery year is read from the discoveries that belong to a field, and from its description when that fails.
+            try {
+                var found = new LinkedHashMap<String, Double>();
+                for (var d : shelf.discoveries()) if (d.str("field") != null && d.has("year")) found.merge("NCS::" + d.str("field"), d.num("year"), Math::min);
+                found.forEach((field, year) -> { if (all.containsKey(field)) all.get(field).put("discovery_year", year); });
+            } catch (Unavailable e) { warnings.add("Discovery years come from SODIR's descriptions only. " + e.getMessage()); }
             yearly.addAll(prefix(t.get("yearly"), "fldName"));
             wells = prefix(t.get("wells"), "wlbField");
         } catch (Unavailable e) { warnings.add("NCS fields are missing from this comparison. " + e.getMessage()); }
@@ -430,6 +436,7 @@ final class Api {
                 var v = (Row) h.get("value");
                 row.with("best_host", h.str("facility")).with("best_km", h.num("km"));
                 for (var k : List.of("breakeven", "breakeven_low", "breakeven_high", "npv", "npv_before_tax", "value_per_capex", "capex", "wells", "flags")) row.put(k, v.get(k));
+                if (Boolean.TRUE.equals(q.get("profiles"))) row.put("profile", Value.profile(d, h, deck, year, v.num("capex")));
             });
             return row;
         }).toList());

@@ -31,6 +31,14 @@ export function categories(rows, column) {
   };
 }
 
+// ---------------------------------------------------------------- fields, discoveries and own cases
+
+/** Rows without a kind are fields. Medians and percentiles use only those. */
+const KIND = { discovery: "Open discovery", mine: "My data" }, reported = (r) => !r.kind;
+const kinds = (rows, always) => { const has = ["discovery", "mine"].filter((k) => rows.some((r) => r.kind === k)); return has.length ? [...(always ? [] : [{ name: "Field", color: SOFT, shape: "dot" }]), ...has.map((k) => ({ name: KIND[k], color: k === "mine" ? INK : SOFT, shape: k === "mine" ? "diamond" : "ring" }))] : []; };
+const mark = (r, radius) => d3.symbol(r.kind === "mine" ? d3.symbolDiamond : d3.symbolCircle, r.kind === "mine" ? 2.4 * Math.max(6, radius) ** 2 : Math.PI * radius ** 2)();
+const paint = (node, r, color, opacity = 1) => (r.kind === "discovery" ? node.style("fill", "var(--surface)").attr("fill-opacity", .6).style("stroke", color).attr("stroke-width", 2) : node.style("fill", r.kind === "mine" ? INK : color).attr("fill-opacity", r.kind === "mine" ? 1 : opacity).style("stroke", "var(--surface)").attr("stroke-width", 1.5));
+
 // ---------------------------------------------------------------- frame
 
 const tip = document.getElementById("tip");
@@ -95,7 +103,7 @@ export function figure({ title: heading, subtitle, legend = [], data, height = 3
   const expand = el("button", { type: "button", class: "plain wide", onclick: () => (node.closest("dialog") ? node.closest("dialog").close() : enlarge()) }, "Full screen");
   const keys = legend.map((l) => {
     const i = el("i", { class: l.shape || "" });
-    i.style[l.shape === "dot" || l.shape === "block" ? "background" : "borderColor"] = l.color;
+    i.style[["dot", "block", "diamond"].includes(l.shape) ? "background" : "borderColor"] = l.color;
     return el("button", { type: "button", "aria-pressed": "true", title: "Show or hide", onclick: () => { off.has(l) ? off.delete(l) : off.add(l); if (off.size === legend.length) off.clear(); keys.forEach((k, n) => k.setAttribute("aria-pressed", String(!off.has(legend[n])))); render(); } }, i, l.name);
   });
   const node = el("figure", {}, el("header", {}, el("div", {}, el("h3", {}, heading), subtitle ? el("p", {}, subtitle) : null), none ? null : el("div", { class: "actions" }, reset, menu, expand)),
@@ -212,6 +220,11 @@ export function lines({ series, x = {}, y = {}, band, refs = [], legend, data, u
         s.points.forEach((p, k) => { if (good(p) && !(s.points[k - 1] && good(s.points[k - 1])) && !(s.points[k + 1] && good(s.points[k + 1]))) plot.append("circle").attr("cx", sx(p[0])).attr("cy", sy(p[1])).attr("r", 2.5).style("fill", s.color).attr("opacity", s.faint ? .5 : 1); });
       });
       const say = y.say ?? y.format ?? smart, when = x.say ?? x.format ?? String;
+      // Own cases are named at their highest point, because several can share one colour.
+      for (const s of shown.filter((q) => q.tag)) {
+        const p = d3.greatest(s.points.filter((q) => good(q) && inside(q[0])), (q) => q[1]);
+        if (p) svg.append("text").attr("class", "label halo").attr("x", Math.min(sx(p[0]) + 6, w - 6)).attr("y", Math.max(m.t, sy(p[1]) - 7)).attr("text-anchor", sx(p[0]) > w - 120 ? "end" : "start").text(s.tag);
+      }
       const top = bands.length ? d3.greatest(bands, (b) => b[2]) : null;
       if (top && w > 420) { callout(svg, sx(top[0]) + 6, sy(top[2]) - 6, "P90", "start"); const later = bands.find((b) => b[0] >= top[0] + 3) ?? bands.at(-1); callout(svg, sx(later[0]), sy(cap(later[1])) + 13, "P10"); }
       const mine = shown.find((s) => s.color === FOCUS && s.points.some((p) => good(p) && inside(p[0])));
@@ -336,11 +349,11 @@ export function ranking({ rows, value, name, color, focus, format = smart, unit 
       const left = Math.min(w > 800 ? 210 : 150, w * .34), right = w - 62, sx = d3.scaleLinear(extent(list.map((r) => r[value])), [left, right]);
       const g = svg.selectAll("g").data(list).join("g").attr("transform", (_, i) => `translate(0,${26 + i * 21})`);
       g.append("text").attr("class", (r) => (focus(r) ? "label" : "")).attr("x", left - 8).attr("y", 12).attr("text-anchor", "end").style("fill", (r) => (focus(r) ? FOCUS : null)).text((r) => { const t = name(r); return t.length * 6.1 > left ? t.slice(0, left / 6.6) + "…" : t; });
-      g.append("rect").attr("x", (r) => Math.min(sx(0), sx(r[value]))).attr("y", 2).attr("height", 14).attr("rx", 2).attr("width", (r) => Math.max(1, Math.abs(sx(r[value]) - sx(0)))).style("fill", (r) => (focus(r) ? FOCUS : color(r)));
+      g.append("rect").attr("x", (r) => Math.min(sx(0), sx(r[value]))).attr("y", 2).attr("height", 14).attr("rx", 2).attr("width", (r) => Math.max(1, Math.abs(sx(r[value]) - sx(0)))).style("fill", (r) => (focus(r) ? FOCUS : r.kind === "mine" ? INK : color(r))).attr("opacity", (r) => (r.kind === "discovery" ? .5 : 1));
       g.append("text").attr("x", (r) => Math.max(sx(0), sx(r[value])) + 6).attr("y", 13).text((r) => format(r[value]));
       g.append("rect").attr("width", w).attr("height", 21).attr("fill", "transparent").on("pointermove", (e, r) => showTip(e, [name(r), `${format(r[value])} ${unit}`])).on("pointerleave", hideTip);
-      if (median && list.length > 2) {
-        const v = d3.median(list, (r) => r[value]);
+      if (median && list.filter(reported).length > 2) {
+        const v = d3.median(list.filter(reported), (r) => r[value]);
         svg.append("line").attr("x1", sx(v)).attr("x2", sx(v)).attr("y1", 20).attr("y2", h).style("stroke", INK).attr("stroke-dasharray", "3 4");
         svg.append("text").attr("class", "label").attr("x", sx(v)).attr("y", 13).attr("text-anchor", sx(v) > w * .7 ? "end" : "middle").text(`Median ${format(v)}`);
       }
@@ -353,25 +366,25 @@ export function ranking({ rows, value, name, color, focus, format = smart, unit 
 /** One row per category: every field as a dot, the middle half as a bar, the median as a tick. */
 export function spread({ rows, value, cat, name, focus, log, format = smart, unit, onpick, ...rest }) {
   const list = rows.filter((r) => isNumber(r[value]) && (!log || r[value] > 0));
-  const groups = d3.groups(list, cat.raw).map(([, v]) => ({ name: cat.name(v[0]), color: cat.color(v[0]), rows: v, median: d3.median(v, (r) => r[value]) })).sort((a, b) => b.median - a.median);
+  const groups = d3.groups(list, cat.raw).map(([, v]) => ({ name: cat.name(v[0]), color: cat.color(v[0]), rows: v, median: d3.median(v.filter(reported), (r) => r[value]) })).sort((a, b) => (b.median ?? -1) - (a.median ?? -1));
   return figure({
-    ...rest, subtitle: rest.subtitle ?? `${unit}. Bar: middle half of the group. Tick: median.`, data: list.map((r) => ({ field: name(r), group: cat.name(r), [value]: r[value] })), height: 32 + groups.length * 58,
-    draw(svg, w, h) {
+    ...rest, legend: kinds(list), subtitle: rest.subtitle ?? `${unit}. Bar: middle half of the group. Tick: median.`, data: list.map((r) => ({ field: name(r), group: cat.name(r), [value]: r[value] })), height: 32 + groups.length * 58,
+    draw(svg, w, h, view) {
       const sx = (log ? d3.scaleLog() : d3.scaleLinear()).domain(extent(list.map((r) => r[value]), log)).range([10, w - 12]);
       if (!log) sx.nice();
       const ticks = log ? logTicks(sx) : sx.ticks(w < 420 ? 4 : 6), axis = svg.append("g").attr("class", "axis");
       axis.selectAll("line").data(ticks).join("line").attr("x1", sx).attr("x2", sx).attr("y1", 0).attr("y2", h - 22);
       axis.selectAll("text").data(ticks).join("text").attr("x", sx).attr("y", h - 6).attr("text-anchor", "middle").text((t) => format(t).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""));
       groups.forEach((g, i) => {
-        const top = i * 58, mid = top + 37, v = g.rows.map((r) => r[value]);
-        svg.append("text").attr("class", "label").attr("x", 10).attr("y", top + 15).text(`${g.name} (${g.rows.length})`);
+        const top = i * 58, mid = top + 37, v = g.rows.filter(reported).map((r) => r[value]);
+        svg.append("text").attr("class", "label").attr("x", 10).attr("y", top + 15).text(`${g.name} (${v.length})`);
         if (v.length > 3) svg.append("rect").attr("x", sx(d3.quantile(v, .25))).attr("width", Math.max(1, sx(d3.quantile(v, .75)) - sx(d3.quantile(v, .25)))).attr("y", mid - 8).attr("height", 16).attr("rx", 2).style("fill", g.color).attr("opacity", .28);
-        svg.append("rect").attr("x", sx(g.median) - 1).attr("width", 2).attr("y", mid - 16).attr("height", 32).style("fill", INK);
+        if (isNumber(g.median)) svg.append("rect").attr("x", sx(g.median) - 1).attr("width", 2).attr("y", mid - 16).attr("height", 32).style("fill", INK);
         // Dots are pushed apart sideways to the axis, so every field stays visible at its own value.
         const spot = new Map(g.rows.map((r) => [r, { x: sx(r[value]), y: mid, home: sx(r[value]), r: focus(r) ? 8 : 5.2 }])), room = 17;
         d3.forceSimulation([...spot.values()]).force("x", d3.forceX((n) => n.home).strength(1)).force("y", d3.forceY(mid).strength(.08)).force("apart", d3.forceCollide((n) => n.r).iterations(3)).stop().tick(90);
-        svg.append("g").selectAll("circle").data(g.rows.filter((r) => !focus(r)).concat(g.rows.filter(focus))).join("circle").attr("cx", (r) => spot.get(r).home).attr("cy", (r) => Math.max(mid - room, Math.min(mid + room, spot.get(r).y)))
-          .attr("r", (r) => (focus(r) ? 7 : 4.5)).style("fill", (r) => (focus(r) ? FOCUS : g.color)).style("stroke", "var(--surface)").attr("stroke-width", 1.5).style("cursor", onpick ? "pointer" : null)
+        svg.append("g").selectAll("circle").data(g.rows.filter((r) => !focus(r)).concat(g.rows.filter(focus)).filter((r) => !view.hidden(r.kind ? KIND[r.kind] : "Field", ""))).join("path").attr("transform", (r) => `translate(${spot.get(r).home},${Math.max(mid - room, Math.min(mid + room, spot.get(r).y))})`).attr("d", (r) => mark(r, focus(r) ? 7 : r.kind === "mine" ? 6 : 4.5))
+          .each(function (r) { paint(d3.select(this), r, focus(r) ? FOCUS : g.color); }).style("cursor", onpick ? "pointer" : null)
           .on("pointermove", (e, r) => showTip(e, [name(r), `${format(r[value])} ${unit || ""}`, g.name])).on("pointerleave", hideTip).on("click", (_, r) => onpick?.(r));
       });
     },
@@ -381,10 +394,10 @@ export function spread({ rows, value, cat, name, focus, log, format = smart, uni
 export function scatter({ rows, x, y, size, cat, name, focus, info = () => [], labels = true, medians = false, refs = [], onpick, height = 480, ...rest }) {
   const list = rows.filter((r) => isNumber(r[x.key]) && isNumber(r[y.key]) && (!x.log || r[x.key] > 0) && (!y.log || r[y.key] > 0));
   return figure({
-    ...rest, height, legend: [...(cat?.legend() ?? []).map((l) => ({ ...l, shape: "dot" })), ...refs.map((r) => ({ name: r.name, color: SOFT, shape: "dash" }))],
+    ...rest, height, legend: [...(cat?.legend() ?? []).map((l) => ({ ...l, shape: "dot" })), ...kinds(list, true), ...refs.map((r) => ({ name: r.name, color: SOFT, shape: "dash" }))],
     data: list.map((r) => ({ field: name(r), [x.key]: r[x.key], [y.key]: r[y.key], ...(size ? { [size]: r[size] } : {}) })),
     draw(svg, w, h, view) {
-      const visible = list.filter((r) => focus(r) || !cat || !view.hidden(cat.name?.(r) ?? cat.key?.(r), cat.color(r)));
+      const visible = list.filter((r) => focus(r) || !(r.kind && view.hidden(KIND[r.kind], "")) && (r.kind === "mine" || !cat || !view.hidden(cat.name?.(r) ?? cat.key?.(r), cat.color(r))));
       const m = { l: 54, r: 16, t: 28, b: 44 };
       const sx = (x.log ? d3.scaleLog() : x.root ? d3.scaleSqrt() : d3.scaleLinear()).domain(x.domain ?? extent(list.map((r) => r[x.key]), x.log)).range([m.l, w - m.r]);
       const sy = (y.log ? d3.scaleLog() : d3.scaleLinear()).domain(y.domain ?? extent(list.map((r) => r[y.key]), y.log)).range(y.flip ? [m.t, h - m.b] : [h - m.b, m.t]);
@@ -394,26 +407,26 @@ export function scatter({ rows, x, y, size, cat, name, focus, info = () => [], l
       const clip = "c" + Math.random().toString(36).slice(2);
       svg.append("clipPath").attr("id", clip).append("rect").attr("x", m.l).attr("y", m.t).attr("width", w - m.l - m.r).attr("height", h - m.t - m.b);
       refs.forEach((r) => svg.append("path").attr("clip-path", `url(#${clip})`).attr("d", d3.line()(r.points.map(([a, b]) => [sx(a), sy(b)]))).attr("fill", "none").style("stroke", SOFT).attr("stroke-dasharray", "3 5"));
-      if (medians && visible.length > 4) {
-        const mx = d3.median(visible, (r) => r[x.key]), my = d3.median(visible, (r) => r[y.key]);
+      if (medians && visible.filter(reported).length > 4) {
+        const mx = d3.median(visible.filter(reported), (r) => r[x.key]), my = d3.median(visible.filter(reported), (r) => r[y.key]);
         svg.append("line").attr("x1", sx(mx)).attr("x2", sx(mx)).attr("y1", m.t).attr("y2", h - m.b).style("stroke", INK).attr("opacity", .45);
         svg.append("line").attr("x1", m.l).attr("x2", w - m.r).attr("y1", sy(my)).attr("y2", sy(my)).style("stroke", INK).attr("opacity", .45);
         callout(svg, sx(mx) + 5, h - m.b - 6, `Median ${(x.say ?? x.format ?? smart)(mx)}`, "start");
         callout(svg, w - m.r, sy(my) - 5, `Median ${(y.say ?? y.format ?? smart)(my)}`, "end");
       }
-      const radius = d3.scaleSqrt([0, d3.max(list, (r) => (size ? r[size] : 1)) || 1], [4, 22]), rr = (r) => (size ? radius(Math.max(0, r[size] || 0)) : 6);
-      svg.append("g").selectAll("circle").data([...visible].sort((a, b) => focus(a) - focus(b) || rr(b) - rr(a))).join("circle").attr("cx", (r) => sx(r[x.key])).attr("cy", (r) => sy(r[y.key])).attr("r", rr)
-        .style("fill", (r) => (focus(r) ? FOCUS : cat ? cat.color(r) : SERIES[0])).attr("fill-opacity", (r) => (focus(r) ? .95 : .72)).style("stroke", "var(--surface)").attr("stroke-width", 1.5).style("cursor", onpick ? "pointer" : null)
+      const radius = d3.scaleSqrt([0, d3.max(list, (r) => (size ? r[size] : 1)) || 1], [4, 22]), rr = (r) => (size ? radius(Math.max(0, r[size] || 0)) : 6), first = (r) => (focus(r) ? 2 : r.kind === "mine" ? 1 : 0);
+      svg.append("g").selectAll("path").data([...visible].sort((a, b) => first(a) - first(b) || rr(b) - rr(a))).join("path").attr("transform", (r) => `translate(${sx(r[x.key])},${sy(r[y.key])})`).attr("d", (r) => mark(r, rr(r)))
+        .each(function (r) { paint(d3.select(this), r, focus(r) ? FOCUS : cat ? cat.color(r) : SERIES[0], focus(r) ? .95 : .72); }).style("cursor", onpick ? "pointer" : null)
         .on("pointermove", (e, r) => showTip(e, [name(r), `${x.label}: ${(x.say ?? smart)(r[x.key])}`, `${y.label}: ${(y.say ?? y.format ?? smart)(r[y.key])}`, ...info(r)])).on("pointerleave", hideTip).on("click", (_, r) => onpick?.(r));
       if (!labels) return;
       // Names only where they do not collide; the field in focus always gets one.
       // Where all dots are the same small size, a name must not cover a dot either, and may move to its side.
       const taken = size ? [] : visible.map((r) => [sx(r[x.key]) - 6, sy(r[y.key]) - 6, sx(r[x.key]) + 6, sy(r[y.key]) + 6]), clear = (b) => b[0] >= m.l && b[2] <= w && b[1] >= 14 && !taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1]);
-      for (const r of [...visible].sort((a, b) => focus(b) - focus(a) || rr(b) - rr(a))) {
+      for (const r of [...visible].sort((a, b) => first(b) - first(a) || rr(b) - rr(a))) {
         const t = name(r), px = sx(r[x.key]), cy = sy(r[y.key]), half = t.length * 3.1, spots = [["middle", px, cy - rr(r) - 5], ...(size ? [] : [["start", px + 10, cy + 4], ["end", px - 10, cy + 4], ["middle", px, cy + rr(r) + 13]])];
         const box = ([side, tx, ty]) => { const left = side === "middle" ? tx - half : side === "end" ? tx - 2 * half : tx; return [left, ty - 10, left + 2 * half, ty + 2]; };
         let spot = spots.find((p) => clear(box(p)));
-        if (!spot) { if (!focus(r)) continue; spot = [px + half > w ? "end" : "middle", px, spots[0][2]]; }
+        if (!spot) { if (!first(r)) continue; spot = [px + half > w ? "end" : "middle", px, spots[0][2]]; }
         taken.push(box(spot));
         svg.append("text").attr("class", "label halo").attr("x", spot[1]).attr("y", spot[2]).attr("text-anchor", spot[0]).style("fill", focus(r) ? FOCUS : null).attr("pointer-events", "none").text(t);
       }
