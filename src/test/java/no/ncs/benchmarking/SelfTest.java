@@ -265,7 +265,8 @@ public final class SelfTest {
         var cpi = Investments.prices("cpi", 3, 0);
         check("ranges", "consumer prices", close(cpi.get(2025) / cpi.get(2015), 100 / 72.6) && close(cpi.get(2027) / cpi.get(2025), 1.0609) && close(Investments.prices("cpi", 3, 2).get(2025) / Investments.prices("cpi", 3, 2).get(2015), 100 / 72.6 * Math.pow(1.02, 10)) && close(Investments.prices("rate", 4, 0).get(2020) * Math.pow(1.04, 7), Investments.prices("rate", 4, 0).get(2027)));
         Row tied = Row.of("concept", List.of("Subsea tie-back", "Semi-submersible"), "development_type", "Platform / floating facility + subsea");
-        check("ranges", "tiebacks", Api.build(tied, java.util.Set.of(), "X").equals("Subsea tieback") && Api.build(tied, java.util.Set.of("X"), "X").equals("Own platform or floater") && Api.build(new Row(), java.util.Set.of(), "X").equals("Not stated"));
+        check("ranges", "tiebacks", Api.build(tied, java.util.Set.of(), "X").equals("Subsea tieback") && Api.build(tied, java.util.Set.of("X"), "X").equals("Own platform or floater") && Api.build(new Row(), java.util.Set.of(), "X").equals("Not stated")
+            && Api.build(Row.of("concept", List.of("FPSO", "Subsea template"), "development_type", "Platform / floating facility + subsea"), java.util.Set.of("ALVHEIM"), "TYRVING").equals("Subsea tieback"));
 
         var history = Benchmark.revisions(List.of(Row.of("fldName", "A", "fldVersion", 2004, "fldRecoverableOE", 100.0), Row.of("fldName", "A", "fldVersion", 2005, "fldRecoverableOE", 150.0), Row.of("fldName", "B", "fldVersion", 2010, "fldRecoverableOE", 10.0),
             Row.of("fldName", "B", "fldVersion", 2009, "fldRecoverableOE", 20.0), Row.of("fldName", "C", "fldVersion", 2004, "fldRecoverableOE", 5.0)), f -> f.equals("C") ? 2003 : 1990);
