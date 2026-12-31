@@ -172,7 +172,7 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .map .go { background: #fff; color: #14204d; border: 0; padding: 7px 9px; cursor: pointer; font: 500 12px var(--body); }
 .mapbox { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; }
 /* SODIR draws for white paper. On the dark basemap the pictures and their symbols are turned light, keeping their hues. */
-.night .sodir, .night .symbols img { filter: invert(1) hue-rotate(180deg); }
+.night .sodir, .night .symbols img { filter: invert(1) hue-rotate(180deg) brightness(1.45); }
 .layers { height: min(66vh, 620px); min-height: 380px; overflow: auto; background: var(--surface); border-radius: 4px; padding: 6px 14px 14px; font-size: 14px; }
 .layers .row { justify-content: space-between; margin: 6px 0; }
 .layers h3 + input { margin: 8px 0; }

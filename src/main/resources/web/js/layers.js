@@ -3,7 +3,9 @@ import { el, api, link, fmt } from "./util.js";
 import { go } from "./app.js";
 
 const PRESETS = [["Fields and infrastructure", [502, 304, 311]], ["Exploration", [204, 503, 604]], ["Licences", [502, 614]], ["Geology", [502, 702, 704]], ["Seismic", [502, 405, 404]], ["CO2 storage", [207, 311, 626]]];
-const RANK = { point: 0, line: 1, area: 2 }, STORE = "ncs-map-layers", MOST = 12;
+/** Drawing order: points, lines, outlines, then the layers SODIR fills with colour, which start half transparent so that they do not hide the rest. */
+const filled = (l) => l.kind === "area" && (/licensing|geology/i.test(l.group) || /^(plays|area status)$/i.test(l.name));
+const rank = (l) => (l.kind === "point" ? 0 : l.kind === "line" ? 1 : filled(l) ? 3 : 2), STORE = "ncs-map-layers", MOST = 12;
 const legends = new Map();
 
 /** Remembered per browser. Storage can be missing or blocked, and then the defaults apply. */
@@ -88,14 +90,14 @@ export function sodirLayers(L, map, panel, catalogue, db, status) {
 
   function put(id) {
     if (items.length >= MOST) { message.textContent = `Up to ${MOST} layers at a time. Remove one first.`; return false; }
-    const it = item(id), at = items.findIndex((o) => RANK[o.layer.kind] >= RANK[it.layer.kind]);
-    items.splice(at < 0 ? items.length : at, 0, it);    // points stay above lines, and lines above areas
+    const it = item(id, filled(known.get(id)) ? .5 : 1), at = items.findIndex((o) => rank(o.layer) >= rank(it.layer));
+    items.splice(at < 0 ? items.length : at, 0, it);
     message.textContent = "";
     return it;
   }
   function add(id) { const it = put(id); changed(); if (it) draw(it); }
   function drop(id) { items.filter((i) => i.id === id).forEach(clear); items = items.filter((i) => i.id !== id); message.textContent = ""; changed(); say(); }
-  function preset(ids) { items.forEach(clear); items = []; ids.filter((id) => known.has(id)).forEach(put); changed(); items.forEach(draw); say(); }
+  function preset(ids) { map.closePopup(); items.forEach(clear); items = []; ids.filter((id) => known.has(id)).forEach(put); changed(); items.forEach(draw); say(); }
 
   const groups = Object.entries(Object.groupBy(catalogue.layers, (l) => l.group)).map(([name, layers]) => {
     let sub = null;

@@ -89,7 +89,7 @@ function online(L, node, data, layers, status, panel) {
   L.control.scale({ imperial: false }).addTo(map);
   const near = data.bounds && [[data.bounds[1], data.bounds[0]], [data.bounds[3], data.bounds[2]]], toField = () => map.fitBounds(bounds, { padding: [45, 45], maxZoom: 11 });
   const jumps = L.control({ position: "bottomright" });
-  jumps.onAdd = () => { const box = el("div", { class: "leaflet-bar" }, [["Field", toField], near ? ["Nearby", () => map.fitBounds(near)] : null, ["Whole shelf", () => map.setView(uk ? [57, 0] : [65, 10], uk ? 5 : 4)]].filter(Boolean).map(([t, f]) => el("button", { type: "button", class: "go", onclick: f }, t))); L.DomEvent.disableClickPropagation(box); return box; };
+  jumps.onAdd = () => { const box = el("div", { class: "leaflet-bar" }, [["Field", toField], near ? ["Nearby", () => map.fitBounds(near)] : null, ["Whole shelf", () => (uk ? map.setView([57, 0], 5) : map.fitBounds([[56, 0], [74.5, 32]]))]].filter(Boolean).map(([t, f]) => el("button", { type: "button", class: "go", onclick: f }, t))); L.DomEvent.disableClickPropagation(box); return box; };
   jumps.addTo(map);
 
   const annotate = (layer) => { const text = measure(L, layer, map)[1]; layer.unbindTooltip().bindTooltip(text, { permanent: true }); };
