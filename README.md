@@ -102,4 +102,4 @@ Screening tool only. Economics are scenarios, not actual profit, tax or official
 
 ## License
 
-Made by Merouane Hamdani for educational, non-commercial purposes. The code is free for non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). The bundled D3 library and fonts keep their own licenses, in `src/main/resources/web/vendor`. The data belongs to SODIR, NSTA and Statistics Norway and follows their terms.
+Made by Merouane Hamdani for educational, non-commercial purposes. The code is free for non-commercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE). Personal project, not affiliated with or endorsed by any company. The bundled D3 library and fonts keep their own licenses, in `src/main/resources/web/vendor`. The data belongs to SODIR, NSTA and Statistics Norway and follows their terms.
