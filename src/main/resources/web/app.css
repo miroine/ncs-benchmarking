@@ -344,3 +344,4 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 /* where a discovery's profile comes from */
 .derive td label { display: block; } .derive td select, .derive td input { min-height: 32px; padding: 3px 8px; width: 76px; font-size: 14px; } .derive tbody th { background: var(--surface); position: sticky; left: 0; font-weight: 500; }
 .derive .scroll { background: none; } .derive .add { width: 240px; } .derive .add label { display: grid; gap: 4px; font-size: 13.5px; color: var(--soft); } .derive .row { align-items: end; } .derive figure { padding: 14px 0 0; }
+.derive .scroll { max-height: none; }
