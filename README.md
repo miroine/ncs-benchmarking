@@ -43,7 +43,7 @@ At the head of Benchmark you choose what it is about: a Norwegian or UK field, a
 
 ## Host it on Render
 
-`render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. The image holds a copy of the public data from the day it was built, so a server that wakes up can answer at once; the page says when it shows that copy. The page has no login: anyone with the address can use it.
+`render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. If SODIR or NSTA does not answer while a new version is built, the build stops and the running version stays up. The image holds a copy of the public data from the day it was built, so a server that wakes up can answer at once; the page says when it shows that copy. The page has no login: anyone with the address can use it.
 
 ## Build and test
 

@@ -29,11 +29,15 @@ final class Answers {
     /** What the opening views ask for. The browser test checks that the page still asks exactly this. */
     static final Map<String, String> OPENING = opening();
 
+    /** An entry is named after its path, with an addition when a path has more than one question. */
+    static String path(String name) { return name.split("-", 2)[0]; }
+
     private static Map<String, String> opening() {
         var out = new LinkedHashMap<String, String>();
         out.put("fields", "{\"db\":\"NCS\"}");
         out.put("benchmark", "{\"countries\":[\"NCS\",\"UKCS\"],\"product\":\"oe\",\"basis\":\"absolute\",\"threshold\":0.05,\"filters\":{\"min_years\":3,\"include_missing\":true},\"own\":{\"recoverable\":50,\"inplace\":null,\"start\":null,\"statistic\":\"p50\",\"rescale\":true}}");
-        out.put("discoveries", "{\"unlikely\":false,\"deck\":{}}");
+        out.put("discoveries", "{\"unlikely\":false,\"profiles\":true,\"deck\":{}}");
+        out.put("benchmark-shelf", "{\"countries\":[\"NCS\"],\"product\":\"oe\",\"basis\":\"pct_recoverable\",\"threshold\":0.05,\"filters\":{\"min_years\":3,\"include_missing\":true}}");
         out.put("revisions", "{}");
         out.put("schedule", "{}");
         return out;
@@ -90,7 +94,7 @@ final class Answers {
     /** Works out the opening answers again, one after another. */
     void prepare() {
         preparing = true;
-        try { OPENING.forEach((path, raw) -> { try { var body = Json.object(raw); make(key(path, body), path, body); } catch (RuntimeException e) { System.err.println("Not ready ahead of time: " + path + ". " + e.getMessage()); } }); }
+        try { OPENING.forEach((name, raw) -> { try { var body = Json.object(raw); var path = path(name); make(key(path, body), path, body); } catch (RuntimeException e) { System.err.println("Not ready ahead of time: " + name + ". " + e.getMessage()); } }); }
         finally { preparing = false; }
     }
 
@@ -100,8 +104,9 @@ final class Answers {
     void save(Path folder) throws IOException {
         for (var q : OPENING.entrySet()) {
             var body = Json.object(q.getValue());
-            var a = make(key(q.getKey(), body), q.getKey(), body);
-            if (kept.containsKey(key(q.getKey(), body))) { Files.write(folder.resolve("answer-" + q.getKey() + ".gz"), a.zip); Files.writeString(folder.resolve("answer-" + q.getKey() + ".day"), api.day(q.getKey())); }
+            var path = path(q.getKey());
+            var a = make(key(path, body), path, body);
+            if (kept.containsKey(key(path, body))) { Files.write(folder.resolve("answer-" + q.getKey() + ".gz"), a.zip); Files.writeString(folder.resolve("answer-" + q.getKey() + ".day"), api.day(path)); }
             System.out.println("Saved " + q.getKey() + ", " + a.zip.length / 1000 + " kB");
         }
         for (var more : List.of("field", "tops")) api.handle(more, Row.of("db", "NCS", "name", "OSEBERG"));
@@ -112,7 +117,7 @@ final class Answers {
         try {
             for (var q : OPENING.entrySet()) {
                 Path file = folder.resolve("answer-" + q.getKey() + ".gz"), day = folder.resolve("answer-" + q.getKey() + ".day");
-                if (Files.exists(file) && Files.exists(day) && Files.readString(day).equals(api.day(q.getKey()))) kept.put(key(q.getKey(), Json.object(q.getValue())), new Kept(new Answer(Files.readAllBytes(file), true), cache.version(), api.day(q.getKey()), Instant.now()));
+                if (Files.exists(file) && Files.exists(day) && Files.readString(day).equals(api.day(path(q.getKey())))) kept.put(key(path(q.getKey()), Json.object(q.getValue())), new Kept(new Answer(Files.readAllBytes(file), true), cache.version(), api.day(path(q.getKey())), Instant.now()));
             }
         } catch (IOException e) { System.err.println("Saved answers were not read: " + e); }
     }

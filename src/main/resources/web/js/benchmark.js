@@ -21,7 +21,7 @@ let found = null, foundFor = "";
 /** Open discoveries with a volume, modelled with the assumptions of the Tieback page. Loaded once per set of assumptions. */
 export async function openDiscoveries() {
   const wanted = JSON.stringify(deck);
-  if (foundFor !== wanted) { const d = await api("discoveries", { profiles: true, deck }); found = openDiscoveries.last = d.discoveries.filter((r) => r.oe > 0); openDiscoveries.deck = d.deck; foundFor = wanted; }
+  if (foundFor !== wanted) { const d = await api("discoveries", { unlikely: false, profiles: true, deck }); found = openDiscoveries.last = d.discoveries.filter((r) => r.oe > 0); openDiscoveries.deck = d.deck; foundFor = wanted; }
   return found;
 }
 export const forget = () => { foundFor = ""; forgetShelf(); };

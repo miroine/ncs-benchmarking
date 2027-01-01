@@ -311,8 +311,9 @@ public final class SelfTest {
         var api = new Api(new DemoWeb(), true, DAY);
         for (var q : Answers.OPENING.entrySet()) {
             var body = Json.object(q.getValue());
-            var one = api.answers.of(q.getKey(), body, q.getValue());
-            check("saved data", "kept answer " + q.getKey(), one == api.answers.of(q.getKey(), body, q.getValue()) && new String(Answers.unzip(one.zip()), StandardCharsets.UTF_8).equals(Json.write(api.handle(q.getKey(), body))));
+            var path = Answers.path(q.getKey());
+            var one = api.answers.of(path, body, q.getValue());
+            check("saved data", "kept answer " + q.getKey(), one == api.answers.of(path, body, q.getValue()) && new String(Answers.unzip(one.zip()), StandardCharsets.UTF_8).equals(Json.write(api.handle(path, body))));
         }
         check("saved data", "uploads are never kept", api.answers.of("benchmark", new Row(), "x".repeat(3000)) == null && api.answers.of("economics", new Row(), "{}") == null);
     }

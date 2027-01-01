@@ -21,7 +21,7 @@ function list(main) {
   const body = el("div");
   const panel = assumptions(() => load());
   main.replaceChildren(el("h1", {}, "Where could it tie back?"), scales(() => load()), panel, body);
-  const load = () => into(body, () => api("discoveries", { unlikely: pick.unlikely, deck }), (d) => {
+  const load = () => into(body, () => api("discoveries", { unlikely: pick.unlikely, profiles: true, deck }), (d) => {
     panel.show(d);
     const holder = el("div"), all = d.discoveries, values = (k) => [...new Set(all.map((r) => r[k]).filter(Boolean))].sort();
     const draw = () => {
