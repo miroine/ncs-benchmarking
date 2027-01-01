@@ -140,6 +140,11 @@ document.getElementById("refresh").addEventListener("click", async (e) => {
   try { await api("refresh"); loadedDb = null; forget(); await route(); } catch (error) { main.prepend(note(error.message, "error")); } finally { e.target.disabled = false; }
 });
 document.querySelectorAll("[data-space]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); scrollTo(0, 0); go({ space: a.dataset.space, target: null }); }));
+// Shown until the reader has opened the video or hidden the line. The link in the top bar always stays.
+const welcome = document.getElementById("welcome"), met = () => { welcome.hidden = true; remember("ncs-welcome", "seen"); };
+welcome.hidden = recall("ncs-welcome") === "seen";
+welcome.querySelector("button").addEventListener("click", met);
+[welcome.querySelector("a"), document.getElementById("tutorial")].forEach((a) => a.addEventListener("click", met));
 addEventListener("hashchange", route);
 api("meta").then((m) => { state.meta = m; document.getElementById("demo").hidden = !m.demo; }).catch(() => {});
 route();

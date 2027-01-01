@@ -328,3 +328,8 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 @media (max-width: 700px) { .subject .picker { flex: 1 1 100%; } .subject .combo { width: 100%; flex: 1 1 100%; } .subject .segment { width: 100%; } .subject .segment button { flex: 1 1 auto; padding: 8px 9px; } }
 @media print { .subject, .about .row { display: none !important; } }
 .spaces + .tools { margin-left: auto; }
+
+/* tutorial */
+a.plain { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.welcome { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin: 0; max-width: none; padding: 5px var(--gutter); background: var(--raised); }
+@media print { .welcome { display: none !important; } }
