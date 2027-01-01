@@ -8,11 +8,11 @@ const inland = (p) => isNumber(p?.lon) && isNumber(p?.lat);
 export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [], radius = 60, ties = 0, legs = [], height = 480, onpick, ...rest }) {
   const data = [...hosts.map((h) => ({ kind: "platform", name: h.facility, field: h.field, km: h.km, lon: h.lon, lat: h.lat })), ...nearby.map((d) => ({ kind: "discovery", name: d.name, km: d.km, lon: d.lon, lat: d.lat }))];
   return figure({
-    ...rest, height, data: [{ kind: "target", name, lon: target.lon, lat: target.lat }, ...data],
+    axes: "xy", square: true, ...rest, height, describe: (ids) => { const got = data.filter((d) => ids.has(d.name)); return { names: got.map((d) => (d.kind === "platform" ? title(d.name) : short(d.name))), rows: got }; }, data: [{ kind: "target", name, lon: target.lon, lat: target.lat }, ...data],
     legend: [{ name, color: FOCUS, shape: "block" }, { name: "Processing platform", color: SERIES[1], shape: "block" }, outlines.length > 1 ? { name: "Field", color: SERIES[0], shape: "block" } : null, nearby.length ? { name: "Open discovery", color: SERIES[3], shape: "block" } : null, legs.length ? { name: "Shared line", color: INK } : null].filter(Boolean),
     draw(svg, w, h, view) {
       const dlat = radius / 111.2, dlon = dlat / Math.cos(target.lat * Math.PI / 180), box = [[target.lon - dlon, target.lat - dlat], [target.lon + dlon, target.lat + dlat]];
-      const project = d3.geoMercator().fitExtent([[14, 14], [w - 14, h - 14]], { type: "MultiPoint", coordinates: box }), at = (p) => project([p.lon, p.lat]), line = d3.line();
+      const flat = d3.geoMercator().fitExtent([[14, 14], [w - 14, h - 14]], { type: "MultiPoint", coordinates: box }), sx = view.fit("x", d3.scaleLinear([0, w], [0, w])), sy = view.fit("y", d3.scaleLinear([0, h], [0, h])), project = (p) => { const q = flat(p); return [sx(q[0]), sy(q[1])]; }, at = (p) => project([p.lon, p.lat]), line = d3.line();
       const clip = view.id + "m";
       svg.append("clipPath").attr("id", clip).append("rect").attr("width", w).attr("height", h);
       svg.append("rect").attr("width", w).attr("height", h).style("fill", "var(--page)").attr("rx", 3);
@@ -28,7 +28,8 @@ export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [],
       const c = at(target);
       // Distance rings give scale without a grid.
       const km = (d) => Math.abs(project([target.lon, target.lat + d / 111.2])[1] - c[1]);
-      const step = radius <= 25 ? 5 : radius <= 60 ? 20 : 50;
+      view.frame(0, 0, w, h);
+      const shown = radius * (sx.domain()[1] - sx.domain()[0]) / w, step = shown <= 6 ? 1 : shown <= 12 ? 2 : shown <= 25 ? 5 : shown <= 60 ? 20 : 50;
       for (let d = step; d <= radius; d += step) {
         g.append("circle").attr("cx", c[0]).attr("cy", c[1]).attr("r", km(d)).attr("fill", "none").style("stroke", "var(--line)").attr("stroke-dasharray", "2 5");
         label(c[0] + 4, c[1] - km(d) - 4, `${d} km`, { anchor: "start", color: SOFT, force: true });
@@ -44,10 +45,11 @@ export function shelfMap({ target, name, outlines = [], hosts = [], nearby = [],
       label(c[0], c[1] - 9, name, { color: FOCUS, weight: 600, force: true });
       for (const p of platforms) {
         const q = at(p);
-        g.append("rect").attr("x", q[0] - 4.5).attr("y", q[1] - 4.5).attr("width", 9).attr("height", 9).style("fill", "var(--s2)").style("stroke", "var(--page)").attr("stroke-width", 1.5).style("cursor", onpick ? "pointer" : null).on("click", () => p.field && onpick?.(p));
+        view.item(p.facility, [q]);
+        g.append("rect").attr("data-id", p.facility).attr("x", q[0] - 4.5).attr("y", q[1] - 4.5).attr("width", 9).attr("height", 9).style("fill", "var(--s2)").style("stroke", "var(--page)").attr("stroke-width", 1.5).style("cursor", onpick ? "pointer" : null).on("click", () => p.field && onpick?.(p));
       }
       for (const p of platforms) { const q = at(p), t = title(p.facility) + (isNumber(p.km) ? `, ${fmt(p.km)} km` : ""); label(q[0] + 9, q[1] + 4, t, { anchor: "start", weight: 500 }) || label(q[0] - 9, q[1] + 4, t, { anchor: "end", weight: 500 }) || label(q[0], q[1] + 18, t, { weight: 500 }); }
-      open.filter(inland).forEach((d) => { const q = at(d); label(q[0], q[1] + 4, short(d.name), { color: "var(--s4)" }); });
+      open.filter(inland).forEach((d) => { const q = at(d); view.item(d.name, [q]); label(q[0], q[1] + 4, short(d.name), { color: "var(--s4)" }); });
       if (!view.hidden("Field")) outlines.filter((o) => o.name && o.name !== target.name && inland(o)).forEach((o) => { const q = at(o); label(q[0], q[1] + 4, title(o.name), { color: SOFT }); });
     },
   });

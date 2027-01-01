@@ -42,14 +42,14 @@ function judge(value, values, hopeful) {
 
 const own = { at: null, count: 15 };
 
-/** rows: own cases first, then the field in focus. Nothing about an own case leaves the browser; only the peer group's costs are asked for. */
+/** rows: what is in focus first, then own cases. Nothing about an own case leaves the browser; only the peer group's costs are asked for. */
 export function realityCheck({ rows, peers, name, costs, addOwn, redraw, build }) {
   if (!rows.length) return [el("div", { class: "controls" }, build), note("The field in focus is not in this group, so there is nothing to check yet. Add your own case, or widen the group."), el("button", { type: "button", class: "act off", onclick: addOwn }, "Add my own case")];
   const c = rows.find((r) => r.fldName === own.at) ?? rows[0], holder = el("div");
   const put = (k) => (v) => { own[k] = v; redraw(); };
   const draw = (spend) => {
-    const measures = MEASURES.map((m) => (m.money ? { ...m, unit: `${m.unit}, ${priceWord()}` } : m)), money = (r, total) => ({ ...r, to_plan: gap(r.discovery_year, r.pdo_year), to_first: gap(r.pdo_year, r.first_year ?? r.first_reported_year), capex_boe: total > 0 && r.recoverable_oe > 0 ? total / (r.recoverable_oe * BOE) : null, capex_well: total > 0 && r.producers_drilled > 0 ? total / (r.producers_drilled + (r.injectors_drilled ?? 0)) : null });
-    const mine = money(c, c.kind === "mine" ? c.capex_mnok : spend.get(c.fldName)), field = peers.filter((p) => p.country === "NCS" && p.fldName !== c.fldName).map((p) => money(p, spend.get(p.fldName)));
+    const measures = MEASURES.map((m) => (m.money ? { ...m, unit: `${m.unit}, ${priceWord()}` } : m)), money = (r, total) => ({ ...r, to_plan: gap(r.discovery_year, r.pdo_year), to_first: gap(r.pdo_year, r.first_year ?? r.first_reported_year), capex_boe: total > 0 && r.recoverable_oe > 0 ? total / (r.recoverable_oe * BOE) : null, capex_well: total > 0 && r.producers_drilled > 0 ? total / (r.producers_drilled + (r.injectors_drilled ?? 0)) : total > 0 && r.modelled_wells > 0 ? total / r.modelled_wells : null }), open = c.kind === "discovery";
+    const mine = money(c, c.kind ? c.capex_mnok : spend.get(c.fldName)), field = peers.filter((p) => p.country === "NCS" && p.fldName !== c.fldName).map((p) => money(p, spend.get(p.fldName)));
     const like = closest(c, field, own.count);
     if (like.rows.length < 5) return note("Too little is known about this case, or the peer group is too small, to find analogues. Give at least a volume and a phase.");
     const found = measures.map((m) => { const values = like.rows.map((r) => r[m.key]).filter((v) => isNumber(v) && (!m.log || v > 0)); return { ...m, values, mine: mine[m.key], q: [.1, .5, .9].map((q) => d3.quantile(values, q)), verdict: judge(mine[m.key], values, m.hopeful) }; });
@@ -60,7 +60,7 @@ export function realityCheck({ rows, peers, name, costs, addOwn, redraw, build }
     const implied = [["Recoverable oil, million Sm³", c.recoverable_oil, isNumber(c.inplace_oil) ? at("rf_oil").map((q) => q * c.inplace_oil) : null], ["Recoverable gas, billion Sm³", c.recoverable_gas, isNumber(c.inplace_gas) ? at("rf_gas").map((q) => q * c.inplace_gas) : null],
       ["Producers needed", c.producers_drilled, c.recoverable_oe > 0 ? at("reserves_per_producer").map((q) => Math.max(1, Math.ceil(c.recoverable_oe / q))) : null], ["Investment, billion NOK", isNumber(mine.capex_boe) ? mine.capex_boe * c.recoverable_oe * BOE / 1000 : null, c.recoverable_oe > 0 ? at("capex_boe").map((q) => q * c.recoverable_oe * BOE / 1000) : null]]
       .filter(([, , q]) => q?.every(isNumber)).map(([what, yours, q]) => { const s = [...q].sort((a, b) => a - b); return { what, yours: isNumber(yours) ? yours : null, p90: s[0], p50: s[1], p10: s[2] }; });
-    return [el("p", { class: "lead" }, lead),
+    return [el("p", { class: "lead" }, lead), open ? el("p", {}, `SODIR publishes only a volume, a phase and a place for ${name(c)}. Its yearly profile and investment are this app's model, so this checks the model as much as the discovery.`) : null,
       el("section", { class: "panel" }, el("h3", {}, `${name(c)} against its ${like.rows.length} closest analogues`), el("p", { class: "quiet" }, "Each dot is a field. The shaded part holds the middle eight in ten, the tick is the median, and the large marker is this case."), strips(like.rows, mine, measures, name, .1)),
       table("Verdict by input", found.filter((f) => f.values.length || isNumber(f.mine)).map((f) => ({ input: f.name, verdict: f.verdict[0], yours: show(f, f.mine), p90: show(f, f.q[0]), p50: show(f, f.q[1]), p10: show(f, f.q[2]), unit: f.unit, analogues: f.values.length })), { cells: { verdict: (r) => { const k = found.find((f) => f.name === r.input).verdict[1]; return el("span", { class: "verdict " + k }, r.verdict); } } }),
       implied.length ? table("What the analogues' ratios would give this case", implied, { cells: Object.fromEntries(["yours", "p90", "p50", "p10"].map((k) => [k, (r) => (r.what.startsWith("Producers") ? fmt(r[k]) : smart(r[k]))])) }) : null,
@@ -70,11 +70,11 @@ export function realityCheck({ rows, peers, name, costs, addOwn, redraw, build }
         "In line means between the analogues' P90 and P10, so eight in ten fall there. Optimistic means a better result than nine in ten have reached. That is a question to answer, not proof that the input is wrong.",
         `Field investment is SODIR's yearly figures ${prices.mode === "none" ? "as reported, without inflation" : `raised to ${priceWord()}`}. Your own investment is used as you typed it, so give it at the same price level. To compare with tiebacks only, choose them under Analogues from.`, priceNote,
         "The last table uses each analogue ratio on your own volumes in place or recoverable. P90 is the low number and P10 the high one.",
-        "All of this is worked out in your browser. Your case is not sent to the server.")];
+        "All of this is worked out in your browser. Your own cases are not sent to the server.")];
   };
   into(holder, costs, draw);
   return [el("div", { class: "controls" }, select("Case to check", rows.map((r) => [r.fldName, name(r)]), c.fldName, put("at")), build, select("Analogues", [[10, "10 closest"], [15, "15 closest"], [25, "25 closest"]], own.count, put("count")), priceControls(redraw)),
-    rows.some((r) => r.kind === "mine") ? null : el("p", {}, "This shows the field in focus as an example. ", el("button", { type: "button", class: "act off", onclick: addOwn }, "Add my own case")), holder];
+    rows.some((r) => r.kind === "mine") ? null : el("p", {}, `This checks ${name(rows[0])}. You can also check a case of your own. `, el("button", { type: "button", class: "act off", onclick: addOwn }, "Add my own case")), holder];
 }
 
 /** Total investment per field at the chosen price level, from the yearly figures. */

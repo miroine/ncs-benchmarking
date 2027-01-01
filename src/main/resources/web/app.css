@@ -303,3 +303,28 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .scales label { display: grid; gap: 4px; width: min(230px, 100%); font-size: 14.5px; color: var(--soft); }
 .scales span { display: flex; justify-content: space-between; } .scales output { color: var(--ink); font-weight: 500; }
 .scales input { width: 100%; accent-color: var(--accent); min-height: 28px; padding: 0; }
+
+/* plot tools */
+.bar { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; align-items: start; margin-bottom: 8px; } .bar .legend { margin-bottom: 0; flex: 1 1 200px; }
+.modes { display: flex; align-items: center; margin-left: auto; } .modes > i { width: 1px; height: 18px; background: var(--line); margin: 0 5px; }
+.modes button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: none; border: 0; border-radius: 3px; color: var(--soft); cursor: pointer; }
+.modes path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.modes button:hover:enabled { background: var(--raised); color: var(--ink); } .modes button:disabled { opacity: .35; cursor: default; }
+.modes button[aria-pressed="true"] { background: var(--raised); color: var(--accent); }
+.chart { position: relative; } .chart[data-tool="zoom"] svg, .chart[data-tool="select"] svg { cursor: crosshair; } .chart[data-tool="pan"] svg { cursor: grab; }
+.chart.held svg { touch-action: none; } .chart.dragging, .chart.dragging svg * { cursor: inherit !important; user-select: none; } .chart[data-tool="pan"].dragging { cursor: grabbing; }
+.chart .dim { opacity: .12 !important; } .chart .lit { opacity: 1 !important; } .chart .line.lit { stroke-width: 2.6px; }
+.marquee { position: absolute; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); } .marquee[data-tool="select"] { border-style: dashed; }
+.caught { border-top: 1px solid var(--grid); margin-top: 12px; padding-top: 10px; font-size: 14px; } .caught p { margin: 0 0 6px; max-width: 100ch; } .caught > div { display: flex; flex-wrap: wrap; gap: 6px; } .caught .plain:first-child { margin-left: -10px; }
+.sheet .modes { display: none; }
+@media (max-width: 700px) { .modes button { width: 38px; height: 38px; } }
+@media print { .modes, .caught { display: none !important; } }
+
+/* what the benchmark is about */
+.subject { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 18px 0 10px; } .subject > span { font: 500 17px/1 var(--display); }
+.subject .picker { margin: 0; flex: 0 1 auto; flex-wrap: wrap; } .subject .combo { width: 280px; }
+.combo li small { display: block; color: var(--soft); font-size: 12.5px; }
+.about p { margin: 0 0 4px; max-width: 90ch; } .about .row { margin: 8px 0 14px; }
+@media (max-width: 700px) { .subject .picker { flex: 1 1 100%; } .subject .combo { width: 100%; flex: 1 1 100%; } .subject .segment { width: 100%; } .subject .segment button { flex: 1 1 auto; padding: 8px 9px; } }
+@media print { .subject, .about .row { display: none !important; } }
+.spaces + .tools { margin-left: auto; }

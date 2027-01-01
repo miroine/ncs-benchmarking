@@ -13,9 +13,9 @@ const choice = { weights: {}, count: 10 };
 export const outcomes = (target, fields) => OUTCOMES.map(([key, name, show]) => { const v = fields.map((r) => r[key]).filter(isNumber).sort((a, b) => a - b); return v.length < 3 ? null : { key, name, show, mine: target[key], median: d3.median(v), low: v[0], high: v.at(-1), n: v.length, values: v }; }).filter(Boolean);
 
 export function usePeers(name, fields) {
-  state.bm = { ...(state.bm ?? START()), countries: ["NCS"], filters: { include_missing: true, fields: ["NCS::" + name, ...fields.map((r) => "NCS::" + r.name)] }, like: name };
+  state.bm = { ...(state.bm ?? START()), countries: ["NCS"], filters: { include_missing: true, fields: ["NCS::" + name, ...fields.map((r) => "NCS::" + r.name)] }, like: name, likeName: null };
   scrollTo(0, 0);
-  go({ space: "benchmark" });
+  go({ space: "benchmark", subject: null });
 }
 
 export function analogues(d) {

@@ -28,6 +28,17 @@ Behind a company proxy, start with `java -Dhttps.proxyHost=proxy.example.com -Dh
 
 The server needs to reach `factpages.sodir.no`, `factmaps.sodir.no` and `services-eu1.arcgis.com`. The browser needs `unpkg.com` and the map tile services for the interactive map only; without them the map falls back to a plain outline.
 
+## Use the plots
+
+Every plot except the small volume bars has the same tools: zoom, move and select, then minus, plus and reset.
+
+- Zoom: drag a box, turn the mouse wheel over the plot, or use minus and plus. On a phone, pinch. Wide flat boxes zoom only sideways, tall narrow ones only upwards.
+- Move: choose the arrows and drag. Shift and drag does the same while the zoom tool is on.
+- Select: drag a box or click marks. The rest fades, and a line below names what you caught. In Benchmark, three or more fields can become the peer group.
+- Reset: the last button, or double-click.
+
+At the head of Benchmark you choose what it is about: a Norwegian or UK field, an open discovery, or a case of your own. A discovery's profile, wells and investment are modelled on its best host.
+
 ## Host it on Render
 
 `render.yaml` and the `Dockerfile` describe a free web service in Frankfurt. Free services sleep after a period without visitors, so the first visit then takes longer. The image holds a copy of the public data from the day it was built, so a server that wakes up can answer at once; the page says when it shows that copy. The page has no login: anyone with the address can use it.

@@ -1,6 +1,6 @@
 /** Shared state, server calls, formatting and small interface pieces. */
 
-export const state = { space: "benchmark", db: "NCS", field: null, section: "overview", target: null, bm: null, pf: null, econ: null, files: {}, scenarios: {}, meta: {} };
+export const state = { space: "benchmark", db: "NCS", field: null, section: "overview", target: null, subject: null, bm: null, pf: null, econ: null, files: {}, scenarios: {}, meta: {} };
 
 export function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -45,7 +45,10 @@ export function fieldLabel(key, both = false) {
   const [country, name] = String(key).includes("::") ? key.split("::") : [null, key];
   return title(name) + (both && country === "UKCS" ? " (UK)" : "");
 }
-export const focusKey = () => (state.db === "NCS" ? "NCS::" : "UKCS::") + state.field;
+/** What the benchmark is about: a field, or a discovery or own case when one is chosen as subject. */
+export const focusKey = () => state.subject ? `${state.subject.kind}::${state.subject.key}` : (state.db === "NCS" ? "NCS::" : "UKCS::") + state.field;
+
+export const focusName = () => state.subject?.name ?? fieldLabel(state.field);
 
 export function save(name, content, type = "text/csv;charset=utf-8") {
   const url = URL.createObjectURL(new Blob([content], { type }));
