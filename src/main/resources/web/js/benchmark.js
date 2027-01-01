@@ -6,6 +6,7 @@ import { restore, minePanel, measures, scaledCase } from "./mine.js";
 import { realityCheck, history, totals, closest } from "./check.js";
 import { short } from "./shelfmap.js";
 import { peers as selection } from "./plot.js";
+import { choices, derive, loadShelf, forgetShelf, profilePanel } from "./derive.js";
 import { go, picker } from "./app.js";
 
 const COLOURS = { hc_type: "Hydrocarbon phase", drainage_strategy: "Drainage strategy", country: "Country", area: "Area", main_group: "Main group", main_formation: "Main formation", main_lithology: "Lithology", main_age: "Age", status: "Status",
@@ -20,10 +21,10 @@ let found = null, foundFor = "";
 /** Open discoveries with a volume, modelled with the assumptions of the Tieback page. Loaded once per set of assumptions. */
 export async function openDiscoveries() {
   const wanted = JSON.stringify(deck);
-  if (foundFor !== wanted) { const d = await api("discoveries", { profiles: true, deck }); found = openDiscoveries.last = d.discoveries.filter((r) => r.oe > 0); foundFor = wanted; }
+  if (foundFor !== wanted) { const d = await api("discoveries", { profiles: true, deck }); found = openDiscoveries.last = d.discoveries.filter((r) => r.oe > 0); openDiscoveries.deck = d.deck; foundFor = wanted; }
   return found;
 }
-export const forget = () => { foundFor = ""; };
+export const forget = () => { foundFor = ""; forgetShelf(); };
 
 const request = (b) => ({ countries: b.countries, product: b.product, basis: b.basis, threshold: b.threshold, filters: b.filters, ptUpload: state.files.pt, own: { ...b.own, profile: state.files.profile } });
 
@@ -33,12 +34,13 @@ export function benchmarkView(main) {
   restore();
   const body = el("div"), hero = el("div"), settings = el("div"), filters = el("div"), result = el("div");
   const key = focusKey(), me = focusName(), kind = state.subject?.kind, disc = kind === "DISC";
-  const about = el("div", { class: "about" }), likeName = () => b.likeName ?? fieldLabel(b.like);
+  const about = el("div", { class: "about" }), making = el("div"); let panel = null;
+  const likeName = () => b.likeName ?? fieldLabel(b.like);
   // A discovery's volume fills the average profile on the Type curve tab. An own case is never filled in there, because that box is sent to the server.
   const fill = () => { const d = disc && found?.find((x) => "DISC::" + x.id === key); if (d) { b.own.recoverable = +({ oe: d.oe, gas: d.gas ?? 0, oil: d.oe - (d.gas ?? 0) }[b.product]).toPrecision(4); b.filled = true; } else if (b.filled) { b.own.recoverable = 50; b.filled = false; } };
   if (b.subject !== key) { b.subject = key; b.at = null; fill(); }
   selection.use = (fields) => { b.filters = { include_missing: true, fields: [...new Set([...(kind ? [] : [key]), ...fields])] }; b.countries = [...new Set(b.filters.fields.map((f) => f.split("::")[0]))]; b.like = b.likeName = null; scrollTo(0, 0); benchmarkView(main); };
-  main.replaceChildren(el("div", { class: "subject" }, el("span", {}, "Benchmark"), picker), hero, el("h1", {}, "How does ", me, " compare?"), el("p", { class: "lead", id: "insight" }), about, settings, filters, body);
+  main.replaceChildren(el("div", { class: "subject" }, el("span", {}, "Benchmark"), picker), hero, el("h1", {}, "How does ", me, " compare?"), el("p", { class: "lead", id: "insight" }), about, making, settings, filters, body);
   body.append(tabs(TABS, b.tab, (t) => { b.tab = t; show(); }), result);
   let data = null, drawn = "", spent = null;
 
@@ -47,6 +49,7 @@ export function benchmarkView(main) {
     const more = b.extra.includes("discoveries") || disc ? openDiscoveries() : null;
     const answer = await api("benchmark", request(b));
     await more;
+    if (disc && choices(b, key).mode === "fields") await loadShelf();
     return (data = answer);
   }, () => { top(); return content(); }, { keep });
   const show = () => { if (data) result.replaceChildren(...[content()].flat(4).filter(Boolean)); };
@@ -76,7 +79,7 @@ export function benchmarkView(main) {
   function extras() {
     const how = { product: b.product, basis: b.basis, threshold: b.threshold }, f = b.filters, within = (v, r) => !r || (isNumber(v) && v >= r[0] && v <= r[1]), up = (v) => (v ? String(v).toUpperCase() : "UNKNOWN");
     const all = b.extra.includes("discoveries"), open = !(all || disc) || !found ? [] : found.filter((d) => "DISC::" + d.id === key || (all && (b.picked.length ? b.picked.includes(d.id) : (!f.hc_type || f.hc_type.includes(up(d.hc_type))) && (!f.area || f.area.includes(up(d.area))) && within(d.oe, f.recoverable))))
-      .map((d) => measures({ key: "DISC::" + d.id, id: d.id, kind: "discovery", country: "Open discovery", label: short(d.name), full: d.name, hc_type: up(d.hc_type), area: up(d.area), status: d.status, operator: d.operator, discovery_year: d.year, recoverable_oil: d.oe - (d.gas ?? 0), recoverable_gas: d.gas, recoverable_oe: d.oe, capex_mnok: d.capex, modelled_wells: d.wells, profile: (d.profile ?? []).map((p) => ({ ...p, wells: d.wells })) }, how));
+      .map((d) => [d, b.made?.["DISC::" + d.id] ? derive(d, b.made["DISC::" + d.id], openDiscoveries.deck) : null]).map(([d, m]) => measures({ key: "DISC::" + d.id, id: d.id, kind: "discovery", country: "Open discovery", label: short(d.name), full: d.name, hc_type: up(d.hc_type), area: up(d.area), status: d.status, operator: d.operator, discovery_year: d.year, recoverable_oil: d.oe - (d.gas ?? 0), recoverable_gas: d.gas, recoverable_oe: d.oe, ...(m && !m.empty ? { source: "fields", capex_mnok: m.capex, modelled_wells: m.producers + m.injectors, producers_drilled: m.producers, injectors_drilled: m.injectors, drainage_strategy: b.made["DISC::" + d.id].drainage || null, profile: m.profile } : { capex_mnok: d.capex, modelled_wells: d.wells, profile: (d.profile ?? []).map((p) => ({ ...p, wells: d.wells })) }) }, how));
     const own = b.extra.includes("mine") || kind === "MINE" ? state.mine.filter((c) => b.extra.includes("mine") || "MINE::" + c.name === key).map((c) => measures(scaledCase(c, scale("volume"), scale("capex")), how)) : [];
     return { open, own, all: [...open, ...own] };
   }
@@ -105,7 +108,7 @@ export function benchmarkView(main) {
   /** What is known about a discovery or own case in focus, and the shortcuts from there. */
   function tell() {
     const r = extras().all.find((e) => e.row.fldName === key)?.row, d = disc ? found.find((x) => "DISC::" + x.id === key) : null, words = (t) => String(t ?? "").toLowerCase();
-    const text = d ? [`Open discovery${d.year ? ` from ${d.year}` : ""}${d.operator ? `, ${d.operator}` : ""}. ${smart(d.oe)} million Sm³ o.e. of ${words(d.hc_type).replaceAll("/", " and ") || "unknown phase"}${scale("volume") === 1 ? "" : `, at ${pct(scale("volume"))} of SODIR's estimate`}; ${words(d.status) || "no status"}.`, d.profile?.length ? ` Its yearly profile, ${d.wells} wells and investment are modelled on ${d.best_host ? fieldLabel(d.best_host) : "its best host"}. They are not the operator's plans.` : " No host gives a modelled profile for it."].join("")
+    const text = d ? [`Open discovery${d.year ? ` from ${d.year}` : ""}${d.operator ? `, ${d.operator}` : ""}. ${smart(d.oe)} million Sm³ o.e. of ${words(d.hc_type).replaceAll("/", " and ") || "unknown phase"}${scale("volume") === 1 ? "" : `, at ${pct(scale("volume"))} of SODIR's estimate`}; ${words(d.status) || "no status"}.`, r?.source ? ` Its yearly profile comes from the similar fields chosen below, with ${r.producers_drilled} producers and ${r.injectors_drilled} injectors. It is not the operator's plan.` : d.profile?.length ? ` Its yearly profile, ${d.wells} wells and investment are modelled on ${d.best_host ? fieldLabel(d.best_host) : "its best host"}. They are not the operator's plans.` : " No host gives a modelled profile for it."].join("")
       : r ? `Your own case${isNumber(r.recoverable_oe) ? `, ${smart(r.recoverable_oe)} million Sm³ o.e` : ""}. It stays in your browser.` : null;
     const error = el("span", { class: "quiet", role: "status" }), near = state.subject || state.db === "NCS" ? el("button", { type: "button", class: "act off", onclick: async (e) => {
       e.target.disabled = true;
@@ -119,6 +122,9 @@ export function benchmarkView(main) {
       } catch (problem) { error.textContent = problem.message; } finally { e.target.disabled = false; }
     } }, "Compare with the 15 closest fields") : null;
     about.replaceChildren(...[text ? el("p", {}, text) : null, el("div", { class: "row" }, b.like === key && b.filters.fields ? null : near, disc ? el("button", { type: "button", class: "act off", onclick: () => { scrollTo(0, 0); go({ space: "tieback", target: state.subject.key }); } }, "See its hosts and value") : null, error)].filter(Boolean));
+    if (d && !panel) { panel = profilePanel({ d: () => found.find((x) => "DISC::" + x.id === key), name: me, c: choices(b, key), costs: () => openDiscoveries.deck, changed: () => { show(); headline(); tell(); } }); making.replaceChildren(panel.node); panel.at = foundFor; }
+    // The scale sliders change the discovery itself, so the panel is drawn again.
+    else if (d && panel.at !== foundFor) { panel.at = foundFor; panel.draw(); }
   }
   const pick = (key) => { key = String(key); if (/^(MINE|DISC)::/.test(key)) { const r = extras().all.find((e) => e.row.fldName === key)?.row; return go({ subject: { kind: key.slice(0, 4), key: key.slice(6), name: r?.label ?? key.slice(6) } }); } const [db, ...rest] = key.split("::"); go({ db, field: rest.join("::") }); };
 
@@ -126,7 +132,7 @@ export function benchmarkView(main) {
   const buildPick = (label) => select(label, [["", "All fields"], ["Subsea tieback", "Subsea tiebacks only"], ["Own platform or floater", "Own platform or floater only"]], b.filters.build?.length === 1 ? b.filters.build[0] : "", (v) => { if (v) b.filters.build = [v]; else delete b.filters.build; benchmarkView(main); });
 
   function content() {
-    const peers = data.peers, x = extras(), me = peers.find((p) => p.fldName === key) ?? x.all.find((e) => e.row.fldName === key)?.row, openRows = x.open.map((e) => e.row), ownRows = x.own.map((e) => e.row), withOwn = [...peers, ...ownRows], everything = [...peers, ...openRows, ...ownRows];
+    const peers = data.peers, x = extras(), me = peers.find((p) => p.fldName === key) ?? x.all.find((e) => e.row.fldName === key)?.row, openRows = x.open.map((e) => e.row), ownRows = x.own.map((e) => e.row), withOwn = [...peers, ...ownRows, ...(me?.source ? [me] : [])], everything = [...peers, ...openRows, ...ownRows];
     const cat = categories(everything, b.colour), byName = new Map(everything.map((p) => [p.fldName, p]));
     const both = b.countries.length > 1, name = (r) => r.label ?? fieldLabel(r.fldName, both), focus = (r) => r.fldName === key, onpick = (r) => pick(r.fldName);
     const colourName = COLOURS[b.colour].toLowerCase(), box = (value, title, unit, extra = {}) => spread({ rows: withOwn, value, title, unit, cat, name, focus, onpick, ...extra });
@@ -138,7 +144,7 @@ export function benchmarkView(main) {
       for (const r of rows) if (isNumber(r[value]) && byName.has(r.fldName)) (groups.get(r.fldName) || groups.set(r.fldName, []).get(r.fldName)).push([xOf(r), r[value]]);
       return [...groups].map(([f, points]) => { const m = byName.get(f), on = f === key;
         if (m.kind === "mine") return { name: on ? focused : "My data", label: m.label, tag: on ? null : m.label, key: f, color: on ? FOCUS : INK, width: 3, points: gaps(points), info: ["My data"] };
-        if (m.kind === "discovery") return { name: on ? focused : "Open discovery, modelled", label: `${m.label}, modelled`, key: f, color: on ? FOCUS : cat.color(m), width: on ? 3.2 : undefined, dash: on ? "6 3" : "3 3", faint: !on && openRows.length > 7, tag: on || openRows.length > 7 ? null : m.label, points: gaps(points), info: ["Modelled from its volume and best host, not a plan", cat.name(m)] };
+        if (m.kind === "discovery") return { name: on ? focused : "Open discovery, modelled", label: `${m.label}, modelled`, key: f, color: on ? FOCUS : cat.color(m), width: on ? 3.2 : undefined, dash: on ? "6 3" : "3 3", faint: !on && openRows.length > 7, tag: on || openRows.length > 7 ? null : m.label, points: gaps(points), info: [m.source ? "Made from similar fields, not a plan" : "Modelled from its volume and best host, not a plan", cat.name(m)] };
         return { name: on ? focused : cat.name(m), label: fieldLabel(f, both), key: f, color: on ? FOCUS : cat.color(m), faint: !on && faint, width: on ? 3.2 : undefined, points: gaps(points),
         info: [cat.name(m), m.drainage_strategy, isNumber(m.recoverable_oe) ? `Recoverable: ${smart(m.recoverable_oe)} million Sm³ o.e.` : null] }; }).sort((p, q) => rankOf(p) - rankOf(q));
     };
@@ -154,7 +160,7 @@ export function benchmarkView(main) {
         series: [...perField([...(b.each ? data.profiles : data.profiles.filter((p) => p.fldName === key)), ...extraProfiles], "value", b.each), ...(b.x === "years_on" ? envLines(envPoints) : [])],
         legend: [...focusLegend, ...extraLegend(true), ...(b.each ? cat.legend() : []), ...(b.x === "years_on" ? [{ name: "Median (P50)", color: INK, shape: "dash" }, { name: "Mean", color: OTHER, shape: "dash" }] : [])],
         band: b.x === "years_on" ? env.map((e) => [e.years_on, e.p90, e.p10]) : null, x: xAxis, y: { label: yLabel, log: b.log }, data: [...data.profiles, ...extraProfiles] }),
-      x.open.length && b.each ? el("p", { class: "quiet" }, "Dashed lines are modelled from each discovery's volume and best host with the assumptions on the Tieback page. They are not operators' plans. Select a few under Which discoveries for a clearer chart.") : null,
+      x.open.length && b.each ? el("p", { class: "quiet" }, (me?.source ? `${name(me)}'s line comes from the similar fields you chose. ${openRows.length > 1 ? "The other dashed lines are" : "Any other discovery is"}` : "Dashed lines are") + " modelled from each discovery's volume and best host with the assumptions on the Tieback page. They are not operators' plans. Select a few under Which discoveries for a clearer chart.") : null,
       el("div", { class: "row" }, check("Show each field", b.each, set("each", false)), check("Logarithmic scale", b.log, set("log", false)), csvButton("Download envelope", "benchmark_envelope", env)),
       table("Which fields contribute", data.coverage, { columns: ["fldName", "country", "included_in_selected_profile", "exclusion_reason", "production_basis"], on: focus })],
 
@@ -163,7 +169,7 @@ export function benchmarkView(main) {
         if (!at) return [note(`${name({ fldName: key })} is outside this peer group. Change the filters or pick another field to see its position.`)];
         return [rows.length > 1 ? el("div", { class: "controls" }, select("Show the position of", rows.map((r) => [r.fldName, name(r)]), at.fldName, set("at", false))) : null,
           el("section", { class: "panel" }, el("h3", {}, `${name(at)} among ${peers.length} peers`), el("p", { class: "quiet" }, "Each dot is a field, the tick is the peer median and the large marker is the one you chose. A higher value is not always better, for example for water cut."),
-            strips(peers, at, at.kind === "discovery" ? METRICS.slice(0, 1) : METRICS, name) || el("p", { class: "empty" }, "Fewer than four fields report these measures. Widen the peer group."))];
+            strips(peers, at, at.source ? METRICS.filter((m) => isNumber(at[m.key])) : at.kind === "discovery" ? METRICS.slice(0, 1) : METRICS, name) || el("p", { class: "empty" }, "Fewer than four fields report these measures. Widen the peer group."))];
       },
 
       check: () => realityCheck({ rows: [...new Set([...(me && (me.kind || me.country === "NCS") ? [me] : []), ...ownRows])], peers, name, build: buildPick("Analogues from"), redraw: show, addOwn: () => { const panel = main.querySelector(".mine"); panel.open = true; panel.scrollIntoView({ block: "center", behavior: "smooth" }); },
@@ -236,7 +242,7 @@ export function benchmarkView(main) {
         "remaining_oe", "inplace_oe", "rf_oil", "rf_gas", "rf_oe", "producers_drilled", "producers_active", "injectors_drilled", "injectors_active", "injector_producer_ratio", "reserves_per_producer", "peak_offtake_pct", "cum_water_cut", "concept_text", "sub_area"] })],
     };
     const absent = { intensity: "drilled wells or produced volumes", recovery: "volumes in place", wells: "drilled wells", ratios: "produced water or gas", pt: "pressure or temperature", history: "yearly estimates" }[b.tab];
-    const missing = me?.kind === "discovery" && absent ? `${name(me)} is not in these charts, because SODIR publishes no ${absent} for an open discovery. They show what its peers have reached. Use Reality check to hold its modelled numbers against them.` : null;
+    const missing = me?.kind === "discovery" && absent && !(me.source && ["intensity", "wells"].includes(b.tab)) ? `${name(me)} is not in these charts, because SODIR publishes no ${absent} for an open discovery. They show what its peers have reached. Use Reality check to hold its modelled numbers against them.` : null;
     return [...warnings(data.warnings), both ? el("p", { class: "quiet" }, "UK gas is gas sent to pipeline and UK oil equivalent leaves out NGL, so UK and Norwegian volumes are not fully like for like. UK reserves, wells and costs are not published at field level.") : null, missing ? note(missing) : null, views[b.tab](), ["pt", "cost", "size", "check", "history", "schedule"].includes(b.tab) ? null : method()];
   }
 

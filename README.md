@@ -39,7 +39,7 @@ Every plot except the small volume bars has the same tools: zoom, move and selec
 - Select: drag a box or click marks. The rest fades, and a line below names what you caught. In Benchmark, three or more fields can become the peer group.
 - Reset: the last button, or double-click.
 
-At the head of Benchmark you choose what it is about: a Norwegian or UK field, an open discovery, or a case of your own. A discovery's profile, wells and investment are modelled on its best host.
+At the head of Benchmark you choose what it is about: a Norwegian or UK field, an open discovery, or a case of your own. A discovery's profile, wells and investment are modelled on its best host. You can instead make the profile from similar fields: choose which fields count and how much, the drainage strategy, and the number of producers and injectors.
 
 ## Host it on Render
 
