@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,7 +21,7 @@ import java.util.zip.GZIPOutputStream;
 public final class App {
     private static final int MAX_BODY = 30_000_000;
     private static final Map<String, String> TYPES = Map.of("html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8",
-        "svg", "image/svg+xml", "woff", "font/woff", "LICENSE", "text/plain; charset=utf-8");
+        "svg", "image/svg+xml", "jpg", "image/jpeg", "mp4", "video/mp4", "woff", "font/woff", "LICENSE", "text/plain; charset=utf-8");
     private static final String POLICY = "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: blob: https:; "
         + "connect-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 
@@ -94,11 +96,49 @@ public final class App {
         if (path.equals("/")) path = "/index.html";
         var type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
         if (!path.matches("(/[\\w-]+)*/[\\w.-]+") || path.contains("..") || type == null) { send(exchange, 404, "text/plain", "Not found".getBytes()); return; }
+        if (type.startsWith("video")) { video(exchange, path, type); return; }
         try (var in = App.class.getResourceAsStream("/web" + path)) {
             if (in == null) send(exchange, 404, "text/plain", "Not found".getBytes());
             else send(exchange, 200, type, in.readAllBytes());
         }
     }
+
+    /** Sends a video whole or in the part that was asked for. Safari plays nothing without parts, and every browser needs them to jump ahead. */
+    private static void video(HttpExchange exchange, String path, String type) throws IOException {
+        var file = App.class.getResource("/web" + path);
+        if (file == null) { send(exchange, 404, "text/plain", "Not found".getBytes()); return; }
+        try (exchange) {
+            long size = SIZES.computeIfAbsent(path, p -> { try (var in = file.openStream()) { return in.transferTo(OutputStream.nullOutputStream()); } catch (IOException e) { throw new UncheckedIOException(e); } });
+            var range = part(exchange.getRequestHeaders().getFirst("Range"), size);
+            var headers = exchange.getResponseHeaders();
+            headers.set("Content-Type", type);
+            headers.set("Accept-Ranges", "bytes");
+            headers.set("Cache-Control", "public, max-age=86400");
+            headers.set("X-Content-Type-Options", "nosniff");
+            if (range != null && range[0] >= size) { headers.set("Content-Range", "bytes */" + size); exchange.sendResponseHeaders(416, -1); return; }
+            long from = range == null ? 0 : range[0], length = (range == null ? size - 1 : range[1]) - from + 1;
+            if (range != null) headers.set("Content-Range", "bytes " + from + "-" + (from + length - 1) + "/" + size);
+            if (exchange.getRequestMethod().equals("HEAD")) { headers.set("Content-Length", String.valueOf(length)); exchange.sendResponseHeaders(range == null ? 200 : 206, -1); return; }
+            exchange.sendResponseHeaders(range == null ? 200 : 206, length);
+            try (var in = file.openStream()) {
+                in.skipNBytes(from);
+                var out = exchange.getResponseBody();
+                var piece = new byte[64 * 1024];
+                for (long left = length; left > 0; ) { int n = in.read(piece, 0, (int) Math.min(piece.length, left)); if (n < 0) break; out.write(piece, 0, n); left -= n; }
+            } catch (IOException e) { /* The browser stops a part it no longer needs, for example when the reader jumps ahead. */ }
+        }
+    }
+
+    /** First and last byte of a single range, or null to send everything. A start past the end is returned as it is. */
+    static long[] part(String header, long size) {
+        var m = header == null ? null : java.util.regex.Pattern.compile("bytes=(\\d{0,18})-(\\d{0,18})").matcher(header.trim());
+        if (m == null || !m.matches() || m.group(1).isEmpty() && m.group(2).isEmpty()) return null;
+        if (m.group(1).isEmpty()) return new long[] {Math.max(0, size - Long.parseLong(m.group(2))), size - 1};
+        long from = Long.parseLong(m.group(1)), to = m.group(2).isEmpty() ? size - 1 : Math.min(size - 1, Long.parseLong(m.group(2)));
+        return to < from && from < size ? null : new long[] {from, to};
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> SIZES = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static void sendZip(HttpExchange exchange, byte[] zip) throws IOException {
         var accepts = exchange.getRequestHeaders().getFirst("Accept-Encoding");

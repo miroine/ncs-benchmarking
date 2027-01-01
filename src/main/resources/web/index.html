@@ -26,13 +26,13 @@
       <div class="combo"><input id="field" type="text" role="combobox" aria-expanded="false" aria-controls="field-list" aria-autocomplete="list" aria-label="Name" autocomplete="off" spellcheck="false"><ul id="field-list" role="listbox" hidden></ul></div>
     </div>
     <div class="tools">
-      <a class="plain" id="tutorial" href="https://muse.ai/share/m/pqJEUXQj5am8" target="_blank" rel="noopener noreferrer">Tutorial video</a>
+      <button type="button" class="plain" id="tutorial">Tutorial video</button>
       <button type="button" class="plain" id="refresh">Refresh data</button>
       <button type="button" class="plain" id="theme" aria-live="polite">Light mode</button>
     </div>
   </header>
   <p id="demo" class="demo" hidden><b>Demo data.</b> Every field, company and number here is invented. Start the app without <code>--demo</code> for live SODIR and NSTA data.</p>
-  <p id="welcome" class="welcome" hidden><span>New to the app? <a href="https://muse.ai/share/m/pqJEUXQj5am8" target="_blank" rel="noopener noreferrer">Watch the tutorial video</a></span> <button type="button" class="plain">Hide</button></p>
+  <p id="welcome" class="welcome" hidden><span>New to the app? <button type="button" class="name">Watch the tutorial video</button></span> <button type="button" class="plain" id="hide">Hide</button></p>
   <main id="main" tabindex="-1"></main>
   <p id="saved" class="saved" role="status" hidden></p>
   <footer>Norwegian data: SODIR FactPages. UK data: NSTA open data. Screening tool only; check important numbers against the source.</footer>

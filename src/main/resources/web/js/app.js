@@ -2,6 +2,7 @@ import { state, el, api, title, note, smart, focusKey, focusName } from "./util.
 import { peers } from "./plot.js";
 import { restore } from "./mine.js";
 import { short } from "./shelfmap.js";
+import { openTutorial } from "./tutorial.js";
 import { fieldsView } from "./fields.js";
 import { benchmarkView, openDiscoveries, forget } from "./benchmark.js";
 import { portfolioView } from "./portfolio.js";
@@ -143,8 +144,8 @@ document.querySelectorAll("[data-space]").forEach((a) => a.addEventListener("cli
 // Shown until the reader has opened the video or hidden the line. The link in the top bar always stays.
 const welcome = document.getElementById("welcome"), met = () => { welcome.hidden = true; remember("ncs-welcome", "seen"); };
 welcome.hidden = recall("ncs-welcome") === "seen";
-welcome.querySelector("button").addEventListener("click", met);
-[welcome.querySelector("a"), document.getElementById("tutorial")].forEach((a) => a.addEventListener("click", met));
+document.getElementById("hide").addEventListener("click", met);
+[welcome.querySelector(".name"), document.getElementById("tutorial")].forEach((b) => b.addEventListener("click", () => { met(); openTutorial(); }));
 addEventListener("hashchange", route);
 api("meta").then((m) => { state.meta = m; document.getElementById("demo").hidden = !m.demo; }).catch(() => {});
 route();

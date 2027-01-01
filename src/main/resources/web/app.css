@@ -330,6 +330,13 @@ dialog.full figure { margin: 0; padding: clamp(14px, 2.5vw, 32px); }
 .spaces + .tools { margin-left: auto; }
 
 /* tutorial */
-a.plain { display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+.tutorial > * { max-width: 1180px; margin-inline: auto; } dialog.tutorial { padding: 8px var(--gutter) 40px; }
+.tutorial header { display: flex; justify-content: space-between; align-items: center; } .tutorial h2 { margin: 8px 0; }
+.tutorial video { display: block; width: 100%; max-height: 82dvh; aspect-ratio: 3 / 2; background: #050a20; border-radius: 4px; } .tutorial h3 { margin-top: 22px; }
+.tutorial .now { display: none; }
+.parts { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 4px 28px; } .parts li { border-top: 1px solid var(--line); padding: 8px 0; }
+.parts button { display: flex; gap: 12px; width: 100%; background: none; border: 0; padding: 6px 0; min-height: 38px; font: 500 15px var(--body); color: var(--accent); text-align: left; cursor: pointer; } .parts span { color: var(--soft); font-weight: 400; min-width: 34px; font-variant-numeric: tabular-nums; }
+.parts p { margin: 0; color: var(--soft); font-size: 14px; } .parts [aria-current] { border-color: var(--accent); } .parts [aria-current] button { color: var(--ink); }
+@media (max-width: 700px) { .tutorial .now { display: block; font-size: 17px; line-height: 1.4; min-height: 4.2em; margin: 12px 0 0; } }
 .welcome { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; margin: 0; max-width: none; padding: 5px var(--gutter); background: var(--raised); }
 @media print { .welcome { display: none !important; } }

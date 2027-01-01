@@ -3,7 +3,7 @@
 Benchmark fields on the Norwegian and UK continental shelves: production, recovery, wells, cost, economics and company equity.
 This is a rebuild of [sodir_app](https://github.com/miroine/sodir_app) with a Java backend and a plain HTML, CSS and JavaScript page. It contains no Python and no Streamlit.
 
-New to the app? [Watch the tutorial video](https://muse.ai/share/m/pqJEUXQj5am8).
+New to the app? Choose **Tutorial video** in the top bar. The video is [in this repository](src/main/resources/web/media/tutorial.mp4).
 
 ## Run it
 

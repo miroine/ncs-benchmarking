@@ -26,6 +26,10 @@ public final class SelfTest {
         try (var in = new GZIPInputStream(Files.newInputStream(Path.of(args.length > 0 ? args[0] : "src/test/resources/golden.json.gz")))) {
             golden = Json.object(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         }
+        check("video", "first part", java.util.Arrays.equals(App.part("bytes=0-1", 100), new long[] {0, 1}));
+        check("video", "open end", java.util.Arrays.equals(App.part("bytes=90-", 100), new long[] {90, 99}));
+        check("video", "last part", java.util.Arrays.equals(App.part("bytes=-10", 100), new long[] {90, 99}));
+        check("video", "no part", App.part(null, 100) == null && App.part("bytes=-", 100) == null && App.part("bytes=5-2", 100) == null);
         var cache = new Cache();
         var web = new DemoWeb();
         var sodir = new Sodir(web, cache);
