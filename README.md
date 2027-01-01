@@ -99,3 +99,7 @@ Java 21 using only the JDK: virtual threads, `HttpClient`, records, pattern matc
 On the page: D3 7.9 (bundled), Leaflet 1.9 and Leaflet.draw (from unpkg), Montserrat and Roboto (bundled, SIL Open Font License).
 
 Screening tool only. Economics are scenarios, not actual profit, tax or official forecasts.
+
+## License
+
+Made by Merouane Hamdani for non-commercial purposes. The code is released under the [MIT License](LICENSE). The bundled D3 library and fonts keep their own licenses, in `src/main/resources/web/vendor`. The data belongs to SODIR, NSTA and Statistics Norway and follows their terms.
